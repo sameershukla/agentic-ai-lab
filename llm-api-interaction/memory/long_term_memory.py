@@ -4,7 +4,6 @@ import json
 import anthropic
 
 client = anthropic.Anthropic()
-# ── Extract facts from a conversation ────────────────────────
 def extract_facts(conversation: list) -> dict:
     prompt = f"""
     Extract key facts from this conversation.
@@ -36,14 +35,12 @@ def extract_facts(conversation: list) -> dict:
     return json.loads(response.content[0].text)
 
 
-# ── Save to database (DynamoDB, Postgres, SQLite — anything) ──
 def save_user_memory(user_id: str, facts: dict):
     # In production: write to DynamoDB, Postgres, Redis, etc.
     with open(f"memory_{user_id}.json", "w") as f:
         json.dump(facts, f)
 
 
-# ── Load at session start ─────────────────────────────────────
 def load_user_memory(user_id: str) -> dict:
     try:
         with open(f"memory_{user_id}.json") as f:
@@ -52,7 +49,6 @@ def load_user_memory(user_id: str) -> dict:
         return {}
 
 
-# ── Inject into system prompt ─────────────────────────────────
 def build_system_with_memory(user_id: str) -> str:
     memory = load_user_memory(user_id)
 
