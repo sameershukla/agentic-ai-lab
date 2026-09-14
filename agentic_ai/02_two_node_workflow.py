@@ -1,5 +1,7 @@
-from typing import TypedDict, Literal
-from langgraph.graph import StateGraph, START, END
+from typing import Literal, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
 
 # 1. Define the State
 class MultiNodeChatState(TypedDict):
@@ -8,21 +10,18 @@ class MultiNodeChatState(TypedDict):
     response: str
 
 # 2. Node 1: Classify the Input
-def classifier_node(state: MultiNodeChatState) -> MultiNodeChatState:
+def classifier_node(state: MultiNodeChatState) -> dict:
     text = state['user_input'].lower().strip()
     greeting_words = ["hi", "hello", "hey"]
     if any(word in text for word in greeting_words):
         message_type = "greeting"
     else:
         message_type = "question"
-    return {
-        "user_input": state["user_input"],
-        "message_type": message_type,
-        "response": state["response"],  # still empty at this point
-    }
+    # Nodes return only the keys they update; LangGraph merges the rest.
+    return {"message_type": message_type}
 
 # 3. Node 2: Generate the response
-def response_node(state: MultiNodeChatState) -> MultiNodeChatState:
+def response_node(state: MultiNodeChatState) -> dict:
     user_text = state["user_input"]
     message_type = state["message_type"]
 
@@ -31,11 +30,7 @@ def response_node(state: MultiNodeChatState) -> MultiNodeChatState:
     else:
         response = f"That sounds like a question about: {user_text}"
 
-    return {
-        "user_input": user_text,
-        "message_type": message_type,
-        "response": response,
-    }
+    return {"response": response}
 
 # 4. Build the graph
 graph_builder = StateGraph(MultiNodeChatState)
@@ -54,21 +49,9 @@ graph = graph_builder.compile()
 # --------------------------------------------------
 if __name__ == "__main__":
     print("Example 1: Greeting")
-    result_1 = graph.invoke(
-        {
-            "user_input": "Hi there!",
-            "message_type": "question",  # placeholder value
-            "response": "",
-        }
-    )
+    result_1 = graph.invoke({"user_input": "Hi there!"})
     print(result_1)
 
     print("\nExample 2: Question")
-    result_2 = graph.invoke(
-        {
-            "user_input": "What is LangGraph?",
-            "message_type": "question",  # placeholder value
-            "response": "",
-        }
-    )
+    result_2 = graph.invoke({"user_input": "What is LangGraph?"})
     print(result_2)

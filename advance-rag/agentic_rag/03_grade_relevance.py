@@ -1,14 +1,19 @@
-from langchain_anthropic import ChatAnthropic
-from langchain_core.messages import SystemMessage, HumanMessage
-from pydantic import BaseModel
+import os
 from typing import Literal
+
+from dotenv import load_dotenv
+from langchain_anthropic import ChatAnthropic
+from langchain_core.messages import HumanMessage, SystemMessage
+from pydantic import BaseModel
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
 
 class RelevanceGrade(BaseModel):
     grade: Literal["relevant", "not_relevant"]
     reasoning: str
 
-grader_llm = ChatAnthropic(model="claude-sonnet-4-20250514",
-                           temperature=0).with_structured_output(RelevanceGrade)
+grader_llm = ChatAnthropic(model=MODEL).with_structured_output(RelevanceGrade)
 
 def grade_relevance(question: str, retrieved_doc: str) -> RelevanceGrade:
     return grader_llm.invoke([

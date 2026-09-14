@@ -1,16 +1,25 @@
+import os
+
+from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import HumanMessage, SystemMessage
 
-llm = ChatAnthropic(model="claude-sonnet-4-20250514", temperature=0)
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
 
-def rewrite_query(origian_question: str) -> str:
+llm = ChatAnthropic(model=MODEL)
+
+REWRITE_SYSTEM = SystemMessage(content="""You are a search query specialist.
+Rewrite the user's question as a short, precise search query.
+Remove conversational filler. Resolve pronouns. Use technical terminology.
+Return ONLY the rewritten query, nothing else. Max 10 words.""")
+
+
+def rewrite_query(original_question: str) -> str:
     """Rewrite a user question into the best possible search query."""
-    message = SystemMessage(content=""""You are a search query specialist.
-                Rewrite the user's question as a short, precise search query.
-                Remove conversational filler. Resolve pronouns. Use technical terminology.
-                Return ONLY the rewritten query, nothing else. Max 10 words.""")
-    response = llm.invoke([message, HumanMessage(content=origian_question)])
-    return response.content.strip()
+    response = llm.invoke([REWRITE_SYSTEM, HumanMessage(content=original_question)])
+    return response.text.strip()
+
 
 vague_queries = [
     "it keeps crashing when processing big files",
@@ -20,5 +29,5 @@ vague_queries = [
 
 for q in vague_queries:
     rewritten = rewrite_query(q)
-    print(f"\Original: {q}")
-    print(f"\Rewritten: {rewritten}")
+    print(f"\nOriginal : {q}")
+    print(f"Rewritten: {rewritten}")

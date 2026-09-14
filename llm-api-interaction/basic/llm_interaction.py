@@ -1,4 +1,10 @@
+import os
+
 import anthropic
+from dotenv import load_dotenv
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
 
 # ── Client setup ──────────────────────────────────────────────
 # Reads ANTHROPIC_API_KEY from environment automatically
@@ -47,9 +53,9 @@ user_message = f"""
 print(f"Q: {question}\nA: ", end="")
 
 with client.messages.stream(
-    model="claude-sonnet-4-20250514",  # pinned model
-    max_tokens=200,                   # short answer ceiling
-    temperature=0.0,                 # deterministic — facts only
+    model=MODEL,  # pinned model
+    max_tokens=1024,                   # short answer ceiling
+    # deterministic — facts only
     system=system,                   # persona + rules
     messages=[                       # single-turn call
         {

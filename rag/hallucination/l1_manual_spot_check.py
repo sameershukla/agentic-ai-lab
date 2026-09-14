@@ -6,15 +6,18 @@ Print the retrieved context alongside every answer. If the answer
 contains a claim that is not in the retrieved chunks, that is a
 hallucination. This file shows both a passing and a failing case.
 
-Run: ANTHROPIC_API_KEY=<your-key> python detect_l1_spot_check.py
+Run: python l1_manual_spot_check.py   (needs ANTHROPIC_API_KEY in .env or the environment)
 """
 
 import os
+
 import anthropic
+from dotenv import load_dotenv
 
-client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
-MODEL = "claude-haiku-4-5-20251001"
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+CHEAP_MODEL = os.getenv("CLAUDE_CHEAP_MODEL", "claude-haiku-4-5")
 
+client = anthropic.Anthropic()
 SEP  = "=" * 65
 DASH = "-" * 65
 
@@ -64,26 +67,26 @@ def retrieve(query: str) -> tuple[str, str]:
 
 def generate_answer(question: str, context: str) -> str:
     response = client.messages.create(
-        model=MODEL,
-        max_tokens=200,
+        model=CHEAP_MODEL,
+        max_tokens=1024,
         system="You are a data engineering assistant. Answer concisely.",
         messages=[{"role": "user", "content":
             f"Context:\n{context}\n\nQuestion: {question}\n\n"
             "Answer using ONLY the context above."
         }]
     )
-    return response.content[0].text.strip()
+    return "".join(b.text for b in response.content if b.type == "text").strip()
 
 
 def generate_answer_no_context(question: str) -> str:
     """Ungrounded call — hallucination risk."""
     response = client.messages.create(
-        model=MODEL,
-        max_tokens=200,
+        model=CHEAP_MODEL,
+        max_tokens=1024,
         system="You are a data engineering assistant. Answer concisely and specifically.",
         messages=[{"role": "user", "content": question}]
     )
-    return response.content[0].text.strip()
+    return "".join(b.text for b in response.content if b.type == "text").strip()
 
 
 def spot_check(question: str, context: str, answer: str) -> None:

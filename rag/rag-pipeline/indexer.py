@@ -5,9 +5,16 @@ Re-run only when documents change.
 """
 
 import json
+from pathlib import Path
+
 import faiss
 import numpy as np
 from sentence_transformers import SentenceTransformer
+
+# Artifacts live next to this script so the pipeline works from any working directory
+HERE = Path(__file__).resolve().parent
+INDEX_PATH = HERE / "index.faiss"
+DOCS_PATH = HERE / "documents.json"
 
 # ── Documents (your knowledge base) ──────────────────────────────────────────
 
@@ -61,13 +68,13 @@ def build_index():
     index.add(embeddings)
 
     # Save index to disk
-    faiss.write_index(index, "index.faiss")
-    print("Saved index.faiss")
+    faiss.write_index(index, str(INDEX_PATH))
+    print(f"Saved {INDEX_PATH.name}")
 
     # Save documents metadata to disk (so retriever can map index → text)
-    with open("documents.json", "w") as f:
+    with open(DOCS_PATH, "w") as f:
         json.dump(documents, f, indent=2)
-    print("Saved documents.json")
+    print(f"Saved {DOCS_PATH.name}")
 
     print(f"\nIndexing complete. {index.ntotal} documents indexed.")
 

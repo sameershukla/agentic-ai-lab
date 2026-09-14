@@ -1,13 +1,18 @@
+import os
 from typing import Annotated
 
+from dotenv import load_dotenv
+from langchain_anthropic import ChatAnthropic
+from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from typing_extensions import TypedDict
-from langgraph.graph.message import add_messages
-from langchain_core.messages import HumanMessage
-from langchain_anthropic import ChatAnthropic
-from langgraph.graph import StateGraph, START, END
-from langgraph.checkpoint.memory import MemorySaver
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
 
 memory = MemorySaver()
 class AgentState(TypedDict):
@@ -15,12 +20,12 @@ class AgentState(TypedDict):
 
 @tool
 def add(a: float, b: float) -> float:
-    "Invoke this function when + or string 'add' or 'sum' is encountered "
+    """Add two numbers together."""
     return a + b
 
 @tool
 def multiply(a: float, b: float) -> float:
-    "Multiply two numbers together "
+    """Multiply two numbers together."""
     return a * b
 
 @tool
@@ -29,7 +34,7 @@ def get_current_year() -> int:
     return 2026
 
 TOOLS = [add, multiply, get_current_year]
-llm = ChatAnthropic(model="claude-sonnet-4-20250514")
+llm = ChatAnthropic(model=MODEL)
 llm_with_tools = llm.bind_tools(TOOLS)
 
 def llm_node(state: AgentState):
@@ -80,4 +85,4 @@ if __name__ == "__main__":
             "messages": [HumanMessage(query)]
         },
         config)
-        print("AGENT:", result["messages"][-1].content)
+        print("AGENT:", result["messages"][-1].text)

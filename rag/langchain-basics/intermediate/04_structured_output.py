@@ -1,8 +1,13 @@
 import os
-from pydantic import BaseModel, Field
 from typing import List
-from langchain_core.prompts import ChatPromptTemplate
+
+from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
+from langchain_core.prompts import ChatPromptTemplate
+from pydantic import BaseModel, Field
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
 
 class ConcreteExample(BaseModel):
     topic: str = Field(description="The topic was explained")
@@ -15,9 +20,8 @@ def main():
         raise ValueError("Please set ANTHROPIC_API_KEY before running this script.")
 
     llm = ChatAnthropic(
-        model="claude-sonnet-4-20250514",
-        temperature=0,
-        max_tokens=300
+        model=MODEL,
+        max_tokens=1024
     )
 
     structured_model = llm.with_structured_output(ConcreteExample)

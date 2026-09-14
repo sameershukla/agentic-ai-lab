@@ -1,6 +1,5 @@
-from sentence_transformers import SentenceTransformer, CrossEncoder, util
 import torch
-
+from sentence_transformers import CrossEncoder, SentenceTransformer, util
 
 # -----------------------------------
 # Sample documents

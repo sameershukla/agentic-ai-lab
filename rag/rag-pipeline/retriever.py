@@ -5,6 +5,8 @@ relevant document chunks for a given query. Used by app.py at query time.
 """
 
 import json
+from pathlib import Path
+
 import faiss
 import numpy as np
 from sentence_transformers import SentenceTransformer
@@ -15,6 +17,10 @@ SCORE_THRESHOLD = 0.4   # Below this, no relevant doc exists — return fallback
 TOP_K           = 2     # Number of chunks to retrieve per query
 MODEL_NAME      = "all-MiniLM-L6-v2"  # Must match what indexer.py used
 
+HERE       = Path(__file__).resolve().parent
+INDEX_PATH = HERE / "index.faiss"      # written by indexer.py
+DOCS_PATH  = HERE / "documents.json"
+
 
 class Retriever:
 
@@ -23,10 +29,10 @@ class Retriever:
         self.model = SentenceTransformer(MODEL_NAME)
 
         print("Loading FAISS index from disk...")
-        self.index = faiss.read_index("index.faiss")
+        self.index = faiss.read_index(str(INDEX_PATH))
 
         print("Loading documents metadata...")
-        with open("documents.json", "r") as f:
+        with open(DOCS_PATH, "r") as f:
             self.documents = json.load(f)
 
         print(f"Retriever ready. {self.index.ntotal} documents loaded.\n")
@@ -45,18 +51,17 @@ class Retriever:
         # Search FAISS
         scores, indices = self.index.search(q_vector, TOP_K)
 
-        # Check threshold — if best score is too low, nothing is relevant
-        best_score = float(scores[0][0])
-        if best_score < SCORE_THRESHOLD:
-            return None
-
-        # Build result list
+        # Keep only hits above the threshold. FAISS pads with idx == -1
+        # when fewer than TOP_K vectors exist, so skip those too.
         results = []
-        for i, idx in enumerate(indices[0]):
+        for score, idx in zip(scores[0], indices[0]):
+            if idx == -1 or float(score) < SCORE_THRESHOLD:
+                continue
             results.append({
                 "text":   self.documents[idx]["text"],
-                "score":  round(float(scores[0][i]), 2),
+                "score":  round(float(score), 2),
                 "source": self.documents[idx]["id"],
             })
 
-        return results
+        # Nothing cleared the bar — caller should fall back rather than guess
+        return results or None

@@ -1,8 +1,14 @@
+import os
+from typing import Literal
+
+from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
-from langchain_core.messages import SystemMessage, HumanMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.tools import tool
 from pydantic import BaseModel
-from typing import Literal
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
 
 KB = {
     "glue oom outofmemory memory":
@@ -40,12 +46,19 @@ KB = {
 }
 
 def search_knowledge_base_impl(query: str) -> str:
-    """Search the KB by keyword matching. In production replace with vector search."""
+    """
+    Search the KB by keyword overlap and return the best-matching entry.
+    Scoring by *number* of matching keywords (rather than first-hit) keeps a
+    generic word like "glue" from always winning. In production replace
+    this with vector search.
+    """
     query_lower = query.lower()
+    best_answer, best_hits = "NO_RESULT", 0
     for keywords, answer in KB.items():
-        if any(kw in query_lower for kw in keywords.split()):
-            return answer
-    return "NO_RESULT"
+        hits = sum(kw in query_lower for kw in keywords.split())
+        if hits > best_hits:
+            best_answer, best_hits = answer, hits
+    return best_answer
 
 
 @tool
@@ -66,10 +79,10 @@ def search_knowledge_base(query: str) -> str:
     return search_knowledge_base_impl(query)
 
 # LLM Instances
-agent_llm = ChatAnthropic(model="claude-sonnet-4-20250514", temperature=0)
+agent_llm = ChatAnthropic(model=MODEL)
 
 # Rewriter LLM — rewrites user query into optimal search query
-rewriter_llm = ChatAnthropic(model="claude-sonnet-4-20250514", temperature=0)
+rewriter_llm = ChatAnthropic(model=MODEL)
 
 
 # Grader LLM — structured output to grade relevance
@@ -79,9 +92,7 @@ class RelevanceGrade(BaseModel):
 
 
 grader_llm = ChatAnthropic(
-    model="claude-sonnet-4-20250514",
-    temperature=0
-).with_structured_output(RelevanceGrade)
+    model=MODEL).with_structured_output(RelevanceGrade)
 
 # Bind tool to agent LLM
 agent_llm_with_tools = agent_llm.bind_tools([search_knowledge_base])
@@ -116,7 +127,7 @@ def route(question: str) -> dict:
     if response.tool_calls:
         return {"needs_retrieval": True, "direct_answer": None}
     else:
-        return {"needs_retrieval": False, "direct_answer": response.content}
+        return {"needs_retrieval": False, "direct_answer": response.text}
 
 # Rewries
 def rewrite_query(question: str, attempt: int = 0) -> str:
@@ -144,7 +155,7 @@ Rules:
 - Return ONLY the rewritten query, nothing else{retry_note}"""),
         HumanMessage(content=question)
     ])
-    return response.content.strip()
+    return response.text.strip()
 
 #Retries
 def retrieve(query: str) -> str:
@@ -185,7 +196,7 @@ If the answer is not in the context, say: 'I could not find that in our knowledg
 Do not use outside knowledge."""),
         HumanMessage(content=f"Context:\n{context}\n\nQuestion: {question}")
     ])
-    return response.content
+    return response.text
 
 # Agentic RAG loop
 MAX_RETRIES = 2
@@ -228,7 +239,7 @@ def agentic_rag(question: str) -> str:
             break
 
         if attempt < MAX_RETRIES - 1:
-            print(f"         → retrying with different query...")
+            print("         → retrying with different query...")
 
     #  Generate or admit failure 
     if context is None:

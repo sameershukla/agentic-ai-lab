@@ -3,18 +3,22 @@
 import os
 from typing import Annotated, TypedDict
 
-from langchain_core.messages import AnyMessage, HumanMessage
+from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
+from langchain_core.messages import AnyMessage, HumanMessage
 from langgraph.checkpoint.memory import MemorySaver
-from langgraph.graph import StateGraph, START, END
+from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
 
 # 1. Define state
 class ChatState(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
 
 # 2. LLM Setup
-llm = ChatAnthropic(model="claude-sonnet-4-20250514")
+llm = ChatAnthropic(model=MODEL)
 
 # 3. ChatNode
 def chat_node(state: ChatState) -> ChatState:
@@ -63,7 +67,7 @@ if __name__ == "__main__":
 
     for msg in result_1["messages"]:
         print(f"\n[{msg.__class__.__name__}]")
-        print(msg.content)
+        print(msg.text)
 
     print("\n" + "=" * 80)
 
@@ -80,7 +84,7 @@ if __name__ == "__main__":
 
     for msg in result_2["messages"]:
         print(f"\n[{msg.__class__.__name__}]")
-        print(msg.content)
+        print(msg.text)
 
     print("\n" + "=" * 80)
 
@@ -97,4 +101,4 @@ if __name__ == "__main__":
 
     for msg in result_3["messages"]:
         print(f"\n[{msg.__class__.__name__}]")
-        print(msg.content)
+        print(msg.text)

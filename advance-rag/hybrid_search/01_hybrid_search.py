@@ -1,4 +1,5 @@
 from collections import defaultdict
+
 import chromadb
 from sentence_transformers import SentenceTransformer
 
@@ -30,15 +31,22 @@ incidents = [
     }
 ]
 # Query:
-# semantic intent -> "OOM"
-# structured conditions -> severity > 3, memory_gb < 13, status = failed
-query = "OOM issue in Spark job where severity < 3 and memory_gb < 13 and status = failed"
+# semantic intent      -> "OOM"
+# structured conditions -> severity >= 3, memory_gb < 13, status = failed
+#
+# Both retrieval paths (semantic + keyword) must apply the SAME predicate,
+# otherwise RRF is fusing results from two different questions.
+query = "OOM issue in Spark job where severity >= 3 and memory_gb < 13 and status = failed"
+
+MIN_SEVERITY = 3
+MAX_MEMORY_GB = 13
+REQUIRED_STATUS = "failed"
 
 where_filter = {
     "$and": [
-        {"severity": {"$lt": 3}},      # greater than
-        {"memory_gb": {"$lt": 13}},    # less than
-        {"status": {"$eq": "failed"}}  # equals
+        {"severity": {"$gte": MIN_SEVERITY}},   # greater than or equal
+        {"memory_gb": {"$lt": MAX_MEMORY_GB}},  # less than
+        {"status": {"$eq": REQUIRED_STATUS}}    # equals
     ]
 }
 
@@ -89,10 +97,11 @@ for rank, doc in enumerate(semantic_docs, start=1):
 
 # 4. Simple keyword search with same filters
 def passes_filter(item):
+    # Same predicate as `where_filter` above
     return (
-        item["severity"] > 3 and
-        item["memory_gb"] < 13 and
-        item["status"] == "failed"
+        item["severity"] >= MIN_SEVERITY and
+        item["memory_gb"] < MAX_MEMORY_GB and
+        item["status"] == REQUIRED_STATUS
     )
 
 def keyword_search(query, items, top_k=5):

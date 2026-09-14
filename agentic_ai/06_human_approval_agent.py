@@ -17,8 +17,8 @@ Flow:
         ↓
     [agent] — LLM decides what tool to call
         ↓
-    [human_review] — graph PAUSES here; human sees proposed action
-        ↓  (approved)
+    [human_review] — graph PAUSES here if the tool has side effects
+        ↓  (approved)              (read-only tools skip straight to run_tool)
     [run_tool] — tool executes
         ↓
     [agent] — LLM composes final answer
@@ -26,21 +26,27 @@ Flow:
     END
 """
 
-from typing import Annotated, TypedDict, Literal
+import os
+from typing import Annotated, Literal, TypedDict
+
+from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
-from langgraph.graph import StateGraph, START, END
-from langgraph.graph.message import add_messages
 from langgraph.checkpoint.memory import MemorySaver
-from langgraph.types import interrupt
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.message import add_messages
+from langgraph.types import Command, interrupt
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
 
 
 # ── 1. State ─────────────────────────────────────────────────────────────────
 
 class AgentState(TypedDict):
     messages: Annotated[list, add_messages]   # full conversation history
-    pending_tool_call: dict | None            # tool call awaiting approval
+    pending_tool_calls: list[dict]            # tool calls approved and awaiting execution
 
 
 # ── 2. Tools ─────────────────────────────────────────────────────────────────
@@ -62,9 +68,13 @@ def check_weather(city: str) -> str:
 tools = [book_flight, check_weather]
 tools_by_name = {t.name: t for t in tools}
 
+# Only side-effecting tools need a human in the loop.
+# Read-only tools (weather lookup) run straight through.
+REQUIRES_APPROVAL = {"book_flight"}
+
 # ── 3. LLM ───────────────────────────────────────────────────────────────────
 
-llm = ChatAnthropic(model="claude-sonnet-4-20250514").bind_tools(tools)
+llm = ChatAnthropic(model=MODEL).bind_tools(tools)
 
 
 # ── 4. Nodes ─────────────────────────────────────────────────────────────────
@@ -77,60 +87,62 @@ def agent_node(state: AgentState) -> dict:
 
 def human_review_node(state: AgentState) -> dict:
     """
-    Pause here and surface the proposed tool call to the human.
+    Pause here and surface the proposed tool call(s) to the human.
     `interrupt()` serialises state into the checkpointer and raises an
     exception that LangGraph catches — the graph stays suspended until
     the caller resumes it by passing a Command(resume=...).
     """
     last_message: AIMessage = state["messages"][-1]
-    tool_call = last_message.tool_calls[0]            # first proposed tool call
+    gated  = [tc for tc in last_message.tool_calls if tc["name"] in REQUIRES_APPROVAL]
+    others = [tc for tc in last_message.tool_calls if tc["name"] not in REQUIRES_APPROVAL]
 
     # interrupt() pauses execution and returns whatever value the
     # human sends back when they resume (True = approved, False = rejected).
     approved = interrupt({
-        "action":  tool_call["name"],
-        "args":    tool_call["args"],
-        "message": f"Agent wants to call `{tool_call['name']}` with {tool_call['args']}. Approve? (y/n)"
+        "actions": [{"name": tc["name"], "args": tc["args"]} for tc in gated],
+        "message": "Approve these actions? (y/n)",
     })
 
     if approved:
-        return {"pending_tool_call": tool_call}       # approved → store for execution
-    else:
-        # Inject a rejection notice into the message stream so the LLM
-        # can explain to the user that the action was cancelled.
-        rejection_msg = ToolMessage(
-            content="Action rejected by user.",
-            tool_call_id=tool_call["id"]
-        )
-        return {"messages": [rejection_msg], "pending_tool_call": None}
+        return {"pending_tool_calls": gated + others}
+
+    # Rejected: every tool_call still needs a matching ToolMessage, otherwise the
+    # next model call is rejected by the API. Un-gated tools still run.
+    rejections = [
+        ToolMessage(content="Action rejected by user.", tool_call_id=tc["id"])
+        for tc in gated
+    ]
+    return {"messages": rejections, "pending_tool_calls": others}
 
 
 def run_tool_node(state: AgentState) -> dict:
-    """Execute the approved tool call and return the result."""
-    tool_call = state["pending_tool_call"]
-    tool_fn   = tools_by_name[tool_call["name"]]
-    result    = tool_fn.invoke(tool_call["args"])
-
-    tool_msg = ToolMessage(
-        content=str(result),
-        tool_call_id=tool_call["id"]
-    )
-    return {"messages": [tool_msg], "pending_tool_call": None}
+    """Execute every approved / un-gated tool call and return the results."""
+    tool_msgs = []
+    for tool_call in state["pending_tool_calls"]:
+        result = tools_by_name[tool_call["name"]].invoke(tool_call["args"])
+        tool_msgs.append(ToolMessage(content=str(result), tool_call_id=tool_call["id"]))
+    return {"messages": tool_msgs, "pending_tool_calls": []}
 
 
 # ── 5. Routing ────────────────────────────────────────────────────────────────
 
-def route_after_agent(state: AgentState) -> Literal["human_review", END]:
-    """If the LLM produced a tool call → pause for review; otherwise finish."""
+def route_after_agent(state: AgentState) -> Literal["human_review", "run_tool", "__end__"]:
+    """
+    Tool call that needs approval → pause for review.
+    Read-only tool call           → run it directly.
+    Plain answer                  → finish.
+    """
     last = state["messages"][-1]
-    if isinstance(last, AIMessage) and last.tool_calls:
+    if not (isinstance(last, AIMessage) and last.tool_calls):
+        return END
+    if any(tc["name"] in REQUIRES_APPROVAL for tc in last.tool_calls):
         return "human_review"
-    return END
+    return "run_tool"
 
 
 def route_after_review(state: AgentState) -> Literal["run_tool", "agent"]:
-    """After human review: run the tool if approved, re-prompt agent if rejected."""
-    if state.get("pending_tool_call"):
+    """After human review: run whatever is still pending, else re-prompt the agent."""
+    if state.get("pending_tool_calls"):
         return "run_tool"
     return "agent"          # LLM will now compose an apology / alternative
 
@@ -148,7 +160,7 @@ builder.add_node("run_tool",     run_tool_node)
 builder.add_edge(START,        "agent")
 builder.add_conditional_edges("agent",        route_after_agent)
 builder.add_conditional_edges("human_review", route_after_review)
-builder.add_edge("run_tool",   "agent")   # after tool runs, LLM composes final reply
+builder.add_edge("run_tool",   "agent")   # after tools run, LLM composes final reply
 
 graph = builder.compile(checkpointer=checkpointer)
 
@@ -169,7 +181,7 @@ def run(user_input: str, thread_id: str = "thread-1") -> None:
 
     # ── First run: graph runs until it hits interrupt() ────────────────────
     events = graph.stream(
-        {"messages": [HumanMessage(content=user_input)], "pending_tool_call": None},
+        {"messages": [HumanMessage(content=user_input)], "pending_tool_calls": []},
         config,
         stream_mode="values"
     )
@@ -178,8 +190,8 @@ def run(user_input: str, thread_id: str = "thread-1") -> None:
     for event in events:
         last = event["messages"][-1]
         # Print intermediate AI thoughts (text before tool call)
-        if isinstance(last, AIMessage) and last.content:
-            print(f"\nAgent (thinking): {last.content}")
+        if isinstance(last, AIMessage) and last.text:
+            print(f"\nAgent (thinking): {last.text}")
 
     # After streaming, check graph state — did it pause at an interrupt?
     state = graph.get_state(config)
@@ -193,14 +205,14 @@ def run(user_input: str, thread_id: str = "thread-1") -> None:
 
     if interrupt_payload:
         # ── Human decision ─────────────────────────────────────────────────
-        print(f"\n⚠  Approval required")
-        print(f"   Action : {interrupt_payload['action']}")
-        print(f"   Args   : {interrupt_payload['args']}")
+        print("\n⚠  Approval required")
+        for action in interrupt_payload["actions"]:
+            print(f"   Action : {action['name']}")
+            print(f"   Args   : {action['args']}")
         decision = input("   Approve? (y/n): ").strip().lower()
         approved = decision == "y"
 
         # ── Resume the graph with the human's decision ─────────────────────
-        from langgraph.types import Command
         resume_events = graph.stream(
             Command(resume=approved),
             config,
@@ -212,8 +224,8 @@ def run(user_input: str, thread_id: str = "thread-1") -> None:
     # ── Final answer ───────────────────────────────────────────────────────
     final_state = graph.get_state(config)
     final_msg   = final_state.values["messages"][-1]
-    if isinstance(final_msg, AIMessage) and final_msg.content:
-        print(f"\nAgent (final): {final_msg.content}")
+    if isinstance(final_msg, AIMessage) and final_msg.text:
+        print(f"\nAgent (final): {final_msg.text}")
 
 
 # ── 8. Demo ───────────────────────────────────────────────────────────────────

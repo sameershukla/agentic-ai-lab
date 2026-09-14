@@ -1,16 +1,15 @@
 from typing import TypedDict
-from langgraph.graph import StateGraph, START, END
+
+from langgraph.graph import END, START, StateGraph
+
 
 class ChatState(TypedDict):
     user_input: str
     response: str
 
-def chatbot_node(state: ChatState) -> ChatState:
-    user_text = state['user_input']
-    return {
-        'user_input': user_text,
-        'response': f"You said {user_text}"
-    }
+def chatbot_node(state: ChatState) -> dict:
+    # Return only the keys you changed — LangGraph merges them into the state.
+    return {"response": f"You said {state['user_input']}"}
 
 #Build graph
 graph_builder = StateGraph(ChatState)
@@ -27,5 +26,5 @@ graph = graph_builder.compile()
 
 
 #Run graph
-result = graph.invoke({"user_input": "Hello LangGraph!", "response": ""})
+result = graph.invoke({"user_input": "Hello LangGraph!"})
 print(result)

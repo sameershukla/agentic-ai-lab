@@ -1,18 +1,21 @@
 import os
+
 import anthropic
+from dotenv import load_dotenv
 
-client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
-MODEL = "claude-sonnet-4-20250514"
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
 
+client = anthropic.Anthropic()
 SEP = "=" * 65
 
 def ask(system: str, user: str) -> str:
     r = client.messages.create(
-        model=MODEL, max_tokens=180,
+        model=MODEL, max_tokens=1024,
         system=system,
         messages=[{"role": "user", "content": user}]
     )
-    return r.content[0].text.strip()
+    return "".join(b.text for b in r.content if b.type == "text").strip()
 
 
 print(f"\n{SEP}")

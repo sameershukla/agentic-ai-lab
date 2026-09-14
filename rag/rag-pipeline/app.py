@@ -4,9 +4,14 @@ Loads the retriever and handles customer questions end-to-end.
 This is the live, user-facing pipeline. Runs on every question.
 """
 
-import anthropic
+import os
 
-from Retriever import Retriever
+import anthropic
+from dotenv import load_dotenv
+from retriever import Retriever
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
 
 # Setup 
 
@@ -55,12 +60,12 @@ If the answer is not in the policies, say you don't have that information.
 
     # Step 4: Generate with Claude
     response = client.messages.create(
-        model="claude-sonnet-4-20250514",
-        max_tokens=300,
+        model=MODEL,
+        max_tokens=1024,
         messages=[{"role": "user", "content": prompt}]
     )
 
-    return response.content[0].text
+    return "".join(b.text for b in response.content if b.type == "text")
 
 
 # Run 

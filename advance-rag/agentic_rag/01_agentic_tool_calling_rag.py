@@ -4,9 +4,15 @@ The description inside the function is important, if the description says only
 Technical questions" includes Python. The agent has no reason not to search and call 
 the knowledge-base as the description is too broad.
 """
+import os
+
+from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
-from langchain_core.tools import tool
 from langchain_core.messages import HumanMessage
+from langchain_core.tools import tool
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
 
 # Simulate a knowledge base
 KB = {
@@ -26,7 +32,7 @@ def search_knowledge_base(query: str) -> str:
             return value
     return "No relevant knowledge base found"
 
-llm = ChatAnthropic(model="claude-sonnet-4-20250514")
+llm = ChatAnthropic(model=MODEL)
 llm_with_tools = llm.bind_tools([search_knowledge_base])
 
 # Test it
@@ -41,4 +47,4 @@ for query in queries:
     if response.tool_calls:
         print(f"→ Agent decided to search: {response.tool_calls[0]['args']}")
     else:
-        print(f"→ Agent answered directly: {response.content[:100]}")
+        print(f"→ Agent answered directly: {response.text[:100]}")

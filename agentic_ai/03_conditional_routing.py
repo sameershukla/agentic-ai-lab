@@ -1,5 +1,6 @@
-from typing import TypedDict, Literal
-from langgraph.graph import StateGraph, START, END
+from typing import Literal, TypedDict
+
+from langgraph.graph import END, START, StateGraph
 
 
 # 1. Define the shared state
@@ -9,8 +10,8 @@ class ConditionalChatState(TypedDict):
     response: str
 
 
-# 2. Node 1: Classifier]
-def classifier_node(state: ConditionalChatState) -> ConditionalChatState:
+# 2. Node 1: Classifier
+def classifier_node(state: ConditionalChatState) -> dict:
     """
     Classify the user input as either a greeting or a question.
     """
@@ -22,35 +23,23 @@ def classifier_node(state: ConditionalChatState) -> ConditionalChatState:
     else:
         message_type = "question"
 
-    return {
-        "user_input": state["user_input"],
-        "message_type": message_type,
-        "response": state["response"],
-    }
+    return {"message_type": message_type}
 
 # 3. Node 2A: Greeting response
-def greeting_node(state: ConditionalChatState) -> ConditionalChatState:
+def greeting_node(state: ConditionalChatState) -> dict:
     """
     Handle greeting messages.
     """
-    return {
-        "user_input": state["user_input"],
-        "message_type": state["message_type"],
-        "response": "Hello! Nice to meet you. How can I help you today?",
-    }
+    return {"response": "Hello! Nice to meet you. How can I help you today?"}
 
 # 4. Node 2B: Question response
-def question_node(state: ConditionalChatState) -> ConditionalChatState:
+def question_node(state: ConditionalChatState) -> dict:
     """
     Handle question-style messages.
     """
     user_text = state["user_input"]
 
-    return {
-        "user_input": user_text,
-        "message_type": state["message_type"],
-        "response": f"That looks like a question. Let me think about: {user_text}",
-    }
+    return {"response": f"That looks like a question. Let me think about: {user_text}"}
 
 # 5. Router function
 def route_by_message_type(state: ConditionalChatState) -> str:
@@ -87,21 +76,9 @@ graph = graph_builder.compile()
 # 7. Run examples
 if __name__ == "__main__":
     print("Example 1: Greeting input")
-    result_1 = graph.invoke(
-        {
-            "user_input": "Hello LangGraph!",
-            "message_type": "question",  # placeholder
-            "response": "",
-        }
-    )
+    result_1 = graph.invoke({"user_input": "Hello LangGraph!"})
     print(result_1)
 
     print("\nExample 2: Question input")
-    result_2 = graph.invoke(
-        {
-            "user_input": "What is LangGraph?",
-            "message_type": "question",  # placeholder
-            "response": "",
-        }
-    )
+    result_2 = graph.invoke({"user_input": "What is LangGraph?"})
     print(result_2)

@@ -1,13 +1,17 @@
+import os
 from typing import Annotated
-from typing_extensions import TypedDict
 
+from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
-
-from langgraph.graph import StateGraph, START, END
+from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
+from typing_extensions import TypedDict
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
 
 # State: Memory of the Agent
 class AgentState(TypedDict):
@@ -30,7 +34,7 @@ def multiply(a: float, b: float) -> float:
 TOOLS = [add, multiply]
 
 # LLM Setup and bind tools with LLM
-llm = ChatAnthropic(model="claude-sonnet-4-20250514")
+llm = ChatAnthropic(model=MODEL)
 llm_with_tools = llm.bind_tools(TOOLS)
 
 # Nodes
@@ -95,7 +99,7 @@ def run_agent(query: str):
         msg = s["messages"][-1]
 
         print(f"\n[Step {step}] {type(msg).__name__}")
-        print(msg.content or "(tool call...)")
+        print(msg.text or "(tool call...)")
 
         """
         This block of code checks whether the latest message returned by the LLM contains a request to use any tools and, 

@@ -1,5 +1,6 @@
 import os
 
+from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
 from langchain_core.documents import Document
 from langchain_core.output_parsers import StrOutputParser
@@ -7,6 +8,9 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.vectorstores import InMemoryVectorStore
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
 
 
 def format_docs(docs: list[Document]) -> str:
@@ -68,8 +72,7 @@ def main() -> None:
 
     # 6) Create LLM
     model = ChatAnthropic(
-        model="claude-sonnet-4-20250514",
-        temperature=0,
+        model=MODEL,
     )
 
     # 7) Prompt

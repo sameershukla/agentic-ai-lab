@@ -1,7 +1,13 @@
+import os
+
+from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
-from langchain_core.documents import Document
-from langchain_community.embeddings import HuggingFaceEmbeddings
 from langchain_community.vectorstores import FAISS
+from langchain_core.documents import Document
+from langchain_huggingface import HuggingFaceEmbeddings
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
 
 
 def load_documents():
@@ -88,7 +94,7 @@ Question:
 """.strip()
 
     response = llm.invoke(prompt)
-    lines = [line.strip() for line in response.content.splitlines() if line.strip()]
+    lines = [line.strip() for line in response.text.splitlines() if line.strip()]
 
     # Keep original question also
     queries = [question] + lines
@@ -166,9 +172,7 @@ if __name__ == "__main__":
     vector_store = build_vector_store(documents)
 
     llm = ChatAnthropic(
-        model="claude-sonnet-4-6",
-        temperature=0
-    )
+        model=MODEL)
 
     question = "Why did my Glue job fail with an access issue this morning?"
 

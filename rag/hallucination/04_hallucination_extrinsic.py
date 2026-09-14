@@ -1,18 +1,21 @@
 import os
+
 import anthropic
+from dotenv import load_dotenv
 
-client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
-MODEL = "claude-haiku-4-5-20251001"
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+CHEAP_MODEL = os.getenv("CLAUDE_CHEAP_MODEL", "claude-haiku-4-5")
 
+client = anthropic.Anthropic()
 SEP = "=" * 65
 
 def ask(system: str, user: str) -> str:
     r = client.messages.create(
-        model=MODEL, max_tokens=180,
+        model=CHEAP_MODEL, max_tokens=1024,
         system=system,
         messages=[{"role": "user", "content": user}]
     )
-    return r.content[0].text.strip()
+    return "".join(b.text for b in r.content if b.type == "text").strip()
 
 
 print(f"\n{SEP}")
@@ -29,8 +32,8 @@ QUESTION_3 = (
     "Describe the DataPipeline v3 architecture: "
     "Kafka setup, throughput, retention policy, and consumer group design."
 )
-print(f"\nContext contains: partitions=12, throughput=80k/sec")
-print(f"Context does NOT contain: retention policy, consumer group design\n")
+print("\nContext contains: partitions=12, throughput=80k/sec")
+print("Context does NOT contain: retention policy, consumer group design\n")
 
 print("--- Without grounding (extrinsic hallucination risk) ---")
 print(ask(

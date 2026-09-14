@@ -1,6 +1,5 @@
-from sentence_transformers import SentenceTransformer
 import faiss
-import numpy as np
+from sentence_transformers import SentenceTransformer
 
 # Step 1: A small knowledge base — each string is one "document".
 documents = [

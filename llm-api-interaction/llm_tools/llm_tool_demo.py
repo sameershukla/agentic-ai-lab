@@ -1,5 +1,11 @@
-import anthropic
 import json
+import os
+
+import anthropic
+from dotenv import load_dotenv
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
 
 client = anthropic.Anthropic()
 
@@ -41,8 +47,8 @@ messages = [
 ]
 
 response = client.messages.create(
-    model="claude-sonnet-4-20250514",
-    max_tokens=500,
+    model=MODEL,
+    max_tokens=1024,
     tools=[get_weather_tool],  # ← tools available to Claude
     messages=messages
 )
@@ -80,13 +86,13 @@ if response.stop_reason == "tool_use":
 
     # ── Step 7: Claude reads result and answers ───────────────
     final_response = client.messages.create(
-        model="claude-sonnet-4-20250514",
-        max_tokens=300,
+        model=MODEL,
+        max_tokens=1024,
         tools=[get_weather_tool],
         messages=messages
     )
 
-    print(final_response.content[0].text)
+    print("".join(b.text for b in final_response.content if b.type == "text"))
     # Example output:
     # "The current weather in London is 18°C with partly cloudy
     # skies and a light breeze."

@@ -1,6 +1,12 @@
+import os
+
+from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
 
-llm = ChatAnthropic(model="claude-sonnet-4-20250514", temperature=0)
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
+
+llm = ChatAnthropic(model=MODEL)
 
 def generate_draft(question: str) -> str:
     prompt = f"""
@@ -8,7 +14,7 @@ def generate_draft(question: str) -> str:
      Write a short answer to this question:
      Question: {question} """.strip()
     response = llm.invoke(prompt)
-    return response.content.strip()
+    return response.text.strip()
 
 def critique_draft(question: str, draft: str) -> str:
     prompt = f"""
@@ -23,7 +29,7 @@ def critique_draft(question: str, draft: str) -> str:
     - be concise
     """.strip()
     response = llm.invoke(prompt)
-    return response.content.strip()
+    return response.text.strip()
 
 def revise_draft(question: str, draft: str, critique: str) -> str:
     prompt = f"""
@@ -45,7 +51,7 @@ def revise_draft(question: str, draft: str, critique: str) -> str:
     - more useful
     """.strip()
     response = llm.invoke(prompt)
-    return response.content.strip()
+    return response.text.strip()
 
 
 if __name__ == "__main__":

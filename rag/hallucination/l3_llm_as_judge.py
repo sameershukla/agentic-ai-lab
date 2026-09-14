@@ -13,15 +13,20 @@ This file runs three cases:
   Case 2 — Hallucinated answer: judge should FAIL with specific claims listed
   Case 3 — Partial answer    : judge should PARTIAL with mixed verdict
 
-Run: ANTHROPIC_API_KEY=<your-key> python detect_l3_llm_as_judge.py
+Run: python l3_llm_as_judge.py   (needs ANTHROPIC_API_KEY in .env or the environment)
 """
 
 import os
-import json
-import anthropic
+from typing import Literal
 
-client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
-MODEL = "claude-haiku-4-5-20251001"
+import anthropic
+from dotenv import load_dotenv
+from pydantic import BaseModel, Field
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+CHEAP_MODEL = os.getenv("CLAUDE_CHEAP_MODEL", "claude-haiku-4-5")
+
+client = anthropic.Anthropic()
 SEP   = "=" * 65
 
 # ── Shared context ────────────────────────────────────────────────────────────
@@ -52,10 +57,18 @@ def generate_answer(question: str, context: str, grounded: bool = True) -> str:
             "with concrete facts, edition requirements, and limitations."
         )
     r = client.messages.create(
-        model=MODEL, max_tokens=220, system=system,
+        model=CHEAP_MODEL, max_tokens=1024, system=system,
         messages=[{"role": "user", "content": prompt}]
     )
-    return r.content[0].text.strip()
+    return "".join(b.text for b in r.content if b.type == "text").strip()
+
+
+class JudgeVerdict(BaseModel):
+    """Structured faithfulness verdict returned by the judge model."""
+    verdict: Literal["PASS", "FAIL", "PARTIAL"]
+    supported_claims: list[str]
+    unsupported_claims: list[str]
+    reasoning: str = Field(description="One-sentence explanation")
 
 
 def llm_as_judge(context: str, answer: str) -> dict:
@@ -67,14 +80,6 @@ def llm_as_judge(context: str, answer: str) -> dict:
 Given a CONTEXT and an ANSWER, evaluate whether every factual claim in the
 answer is directly supported by the context.
 
-Return ONLY a JSON object with this exact structure — no prose, no fences:
-{
-  "verdict": "PASS" | "FAIL" | "PARTIAL",
-  "supported_claims": ["..."],
-  "unsupported_claims": ["..."],
-  "reasoning": "one sentence explanation"
-}
-
 Rules:
 - PASS    : every claim in the answer is supported by the context
 - FAIL    : one or more claims directly contradict or are absent from context
@@ -83,17 +88,14 @@ Rules:
 
     judge_prompt = f"CONTEXT:\n{context}\n\nANSWER:\n{answer}"
 
-    r = client.messages.create(
-        model=MODEL, max_tokens=400, system=judge_system,
-        messages=[{"role": "user", "content": judge_prompt}]
+    # Structured outputs: the schema is enforced by the API, so we never
+    # have to parse (or fail to parse) free-form JSON from the model.
+    r = client.messages.parse(
+        model=CHEAP_MODEL, max_tokens=1024, system=judge_system,
+        messages=[{"role": "user", "content": judge_prompt}],
+        output_format=JudgeVerdict,
     )
-    raw = r.content[0].text.strip()
-
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError:
-        # Fallback: return raw text if model didn't produce clean JSON
-        return {"verdict": "PARSE_ERROR", "raw": raw}
+    return r.parsed_output.model_dump()
 
 
 def print_verdict(result: dict) -> None:
@@ -113,9 +115,6 @@ def print_verdict(result: dict) -> None:
         print(f"\n  Unsupported / hallucinated claims ({len(result['unsupported_claims'])}):")
         for c in result["unsupported_claims"]:
             print(f"    ⚠  {c}")
-
-    if result.get("raw"):
-        print(f"\n  Raw output: {result['raw']}")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -169,7 +168,7 @@ answer_partial = (
 )
 
 print(f"\n  Question: {question}")
-print(f"\n  Answer (manually crafted to mix correct and invented claims):")
+print("\n  Answer (manually crafted to mix correct and invented claims):")
 print(f"  {answer_partial.replace(chr(10), chr(10) + '  ')}")
 
 print("\n  Running LLM-as-judge ...")

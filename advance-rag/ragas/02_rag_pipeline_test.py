@@ -1,17 +1,23 @@
+import os
+
 from datasets import Dataset
+from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
-from langchain_community.embeddings import HuggingFaceEmbeddings
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
+from langchain_huggingface import HuggingFaceEmbeddings
 from ragas import evaluate
 from ragas.embeddings import LangchainEmbeddingsWrapper
 from ragas.llms import LangchainLLMWrapper
 from ragas.metrics import (
-    faithfulness,
     answer_relevancy,
     context_precision,
     context_recall,
+    faithfulness,
 )
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
 
 # Step1: Create KnowledgeBase
 KnowledgeBase = [
@@ -48,7 +54,7 @@ vectorstore = FAISS.from_documents(KnowledgeBase, embedding_model)
 retriever = vectorstore.as_retriever(search_kwargs={"k": 2})
 
 #Step3: LLM
-llm = ChatAnthropic(model="claude-sonnet-4-20250514")
+llm = ChatAnthropic(model=MODEL)
 
 def rag_answer(question: str):
     retrieved_docs = retriever.invoke(question)
@@ -63,7 +69,7 @@ def rag_answer(question: str):
     response = llm.invoke(prompt)
     return {
         "question": question,
-        "answer": response.content,
+        "answer": response.text,
         "contexts": [doc.page_content for doc in retrieved_docs],
     }
 
@@ -101,7 +107,7 @@ dataset = Dataset.from_dict(eval_data)
 # Step 6: Evaluate using RAGAS
 # LangchainLLMWrapper and LangchainEmbeddingsWrapper are required —
 # without them RAGAS ignores your LLM and silently falls back to OpenAI
-judge_llm = LangchainLLMWrapper(ChatAnthropic(model="claude-sonnet-4-6", temperature=0))
+judge_llm = LangchainLLMWrapper(ChatAnthropic(model=MODEL))
 judge_embeddings = LangchainEmbeddingsWrapper(embedding_model)
 
 result = evaluate(

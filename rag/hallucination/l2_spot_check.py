@@ -10,7 +10,7 @@ This file shows how to:
 Model : all-MiniLM-L6-v2  (fast, local, no API cost)
 Threshold: 0.40  (standard for all-MiniLM-L6-v2 — tune for your corpus)
 
-Run: python detect_l2_score_threshold.py
+Run: python l2_spot_check.py
      (no API key required — embeddings run locally)
 """
 
@@ -178,7 +178,7 @@ if len(risk_results) / len(results) > ALERT_THRESHOLD:
     print("     Knowledge base may not cover current query patterns.")
     print("     Actions: index new documents, expand corpus, or add fallback handling.")
 else:
-    print(f"\n  ✔  Risk rate within acceptable range.")
+    print("\n  ✔  Risk rate within acceptable range.")
 
 print(f"\n{SEP}")
 print("KEY TAKEAWAY")

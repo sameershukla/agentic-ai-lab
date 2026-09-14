@@ -22,18 +22,26 @@ Every folder maps directly to a part of the book. Clone once, follow chapter by 
 agentic-ai-lab/
 │
 ├── llm-api-interaction/          # Part 4 — Talking to LLMs
-├── llm_tools/                    # Part 4 — Function calling & tool use
-├── memory/                       # Part 4 — Conversation & agent memory
-├── prompt_template/              # Part 4 — Prompt engineering patterns
+│   ├── basic/                    #   System prompt + streaming call
+│   ├── llm_tools/                #   Function calling & tool use
+│   ├── memory/                   #   Short-term and long-term memory
+│   └── prompt_template/          #   Reusable prompt skeleton
 │
 ├── rag/                          # Part 2 — RAG fundamentals
+│   ├── chunking/                 #   Why chunking matters; recursive splitter
+│   ├── semantic-search/          #   Embeddings + FAISS from scratch
+│   ├── vector/                   #   Vector DB with metadata filtering (Chroma)
+│   ├── rag-pipeline/             #   Indexer → retriever → app
+│   ├── hallucination/            #   Hallucination types + 3 detection levels
+│   ├── langchain-basics/         #   LCEL, parsers, structured output, tools, memory
+│   └── enterprise-rag-system/    #   End-to-end private-document RAG
 │
 ├── advance-rag/                  # Part 3 — Advanced retrieval patterns
-│   ├── agentic_rag/              #   Agentic RAG with retrieval agents
-│   ├── hybrid_search/            #   BM25 + dense vector hybrid retrieval
-│   ├── query_transformation/     #   Query rewriting and expansion
-│   ├── rag_evaluation/           #   RAGAS-based evaluation pipelines
-│   └── reranking/                #   Cross-encoder reranking strategies
+│   ├── agentic_rag/              #   Route → rewrite → retrieve → grade loop
+│   ├── hybrid_search/            #   Semantic + keyword retrieval fused with RRF
+│   ├── query_transformation/     #   Expansion, multi-query, HyDE
+│   ├── ragas/                    #   RAG evaluation (hand-rolled + RAGAS)
+│   └── reranking/                #   Bi-encoder retrieval + cross-encoder rerank
 │
 ├── agentic_ai/                   # Part 5 — Agents & multi-agent systems
 │   ├── 01_minimal_langgraph_chatbot.py
@@ -46,7 +54,7 @@ agentic-ai-lab/
 │   ├── 08_multi_tool_agent.py
 │   └── 09_reflection_agent.py
 │
-└── end-to-end/                   # Part 6 — Production-grade full system
+└── tests/                        # Smoke tests for the no-API demos
 ```
 
 ---
@@ -54,21 +62,13 @@ agentic-ai-lab/
 ## Learning Path
 
 ```
-llm-api-interaction   →   Understand how to talk to LLMs cleanly
-        ↓
-llm_tools             →   Give LLMs the ability to call functions and use tools
-        ↓
-memory                →   Make LLMs remember across turns and sessions
-        ↓
-prompt_template       →   Engineer prompts that produce reliable outputs
+llm-api-interaction   →   Talk to the LLM cleanly: system prompts, streaming, tools, memory
         ↓
 rag                   →   Ground LLMs in your own private, current data
         ↓
-advance-rag           →   Make retrieval smarter with hybrid search and reranking
+advance-rag           →   Make retrieval smarter with hybrid search, reranking, evaluation
         ↓
 agentic_ai            →   Build agents that reason, plan, and act autonomously
-        ↓
-end-to-end            →   Combine everything into a production-ready system
 ```
 
 ---
@@ -97,10 +97,12 @@ cp .env.example .env
 ## Environment Variables
 
 ```bash
-# .env
+# .env  (every script calls load_dotenv(), so this file is all you need)
 ANTHROPIC_API_KEY=sk-ant-your-key-here
-OPENAI_API_KEY=sk-your-key-here
-COHERE_API_KEY=your-cohere-key     # for reranking examples
+
+# Optional — override the models used by the examples
+# CLAUDE_MODEL=claude-opus-5          # main calls
+# CLAUDE_CHEAP_MODEL=claude-haiku-4-5 # judges & hallucination demos
 ```
 
 Your API key is never written into any source file. It is always read from the environment.
@@ -110,35 +112,40 @@ Your API key is never written into any source file. It is always read from the e
 ## Module Overview
 
 ### `llm-api-interaction`
-Direct LLM API calls — completions, streaming, structured outputs, and multi-turn conversations.  
+Direct Claude API calls — system prompts, streaming, function calling, and short/long-term memory.
 *Book: Part 4*
 
-### `llm_tools`
-Function calling, tool definitions, and how agents use external tools to take action.  
-*Book: Part 4*
-
-### `memory`
-Buffer memory, summary memory, and vector memory — how agents remember across turns.  
-*Book: Part 4*
-
-### `prompt_template`
-Prompt templates, few-shot examples, chain-of-thought, and output parsers.  
-*Book: Part 4*
+| Sub-module | What it covers |
+|---|---|
+| `basic` | A single grounded, streamed call with a system prompt |
+| `llm_tools` | Defining a tool, letting Claude call it, feeding the result back |
+| `memory` | Message-list memory vs. extracted facts persisted across sessions (structured outputs) |
+| `prompt_template` | A master prompt skeleton: role, task, context, examples, format |
 
 ### `rag`
-Naive RAG from scratch — chunking strategies, FAISS indexing, retrieval, and prompt augmentation.  
+Naive RAG from scratch — chunking strategies, FAISS indexing, retrieval, prompt augmentation, and hallucination detection.
 *Book: Part 2*
+
+| Sub-module | What it covers |
+|---|---|
+| `chunking` | Three chunking failure modes; `RecursiveCharacterTextSplitter` |
+| `semantic-search` | Sentence-transformer embeddings + FAISS nearest-neighbour search |
+| `vector` | Chroma with metadata filtering |
+| `rag-pipeline` | Two-phase pipeline: `indexer.py` (once) → `app.py` (per query) |
+| `hallucination` | Fabrication / intrinsic / extrinsic / partial, plus spot-check, score-threshold and LLM-as-judge detection |
+| `langchain-basics` | LCEL chains, output parsers, structured output, tool calling, memory, minimal RAG |
+| `enterprise-rag-system` | Private runbooks + logs + catalog → grounded answers with sources |
 
 ### `advance-rag`
 Advanced retrieval engineering across five focused sub-modules:
 
 | Sub-module | What it covers |
 |---|---|
-| `agentic_rag` | Retrieval agents that decide when and how to retrieve |
-| `hybrid_search` | BM25 + dense vector retrieval combined for higher recall |
-| `query_transformation` | Query rewriting, decomposition, and HyDE |
-| `rag_evaluation` | End-to-end RAG evaluation with RAGAS (faithfulness, relevance, recall) |
-| `reranking` | Cross-encoder reranking to push the most relevant chunks to the top |
+| `agentic_rag` | Retrieval agents that decide when and how to retrieve, rewrite on miss, and grade relevance |
+| `hybrid_search` | Semantic + keyword retrieval combined with Reciprocal Rank Fusion |
+| `query_transformation` | Query expansion, multi-query generation, and HyDE |
+| `ragas` | Hand-rolled metric intuition, then a real RAGAS run (faithfulness, relevancy, precision, recall) |
+| `reranking` | Bi-encoder retrieval followed by cross-encoder reranking |
 
 *Book: Part 3*
 
@@ -159,24 +166,27 @@ A progressive, numbered sequence from a minimal LangGraph chatbot to a full refl
 
 *Book: Part 4 & 5*
 
-### `end-to-end`
-A production-grade intelligent assistant combining LLM API, RAG, memory, tools, and an agent orchestration layer into one deployable system.  
-*Book: Part 6*
-
----
-
 ## Tech Stack
 
 | Component | Tool |
 |---|---|
-| LLM Clients | Anthropic Claude, OpenAI |
+| LLM Client | Anthropic Claude (`anthropic` SDK, `langchain-anthropic`) |
 | Agent Framework | LangGraph, LangChain |
-| Embeddings | sentence-transformers (`all-MiniLM-L6-v2`) |
-| Vector Store | FAISS (local) |
-| Hybrid Search | BM25 + dense retrieval |
-| Reranking | Cohere Rerank |
+| Embeddings | sentence-transformers (`all-MiniLM-L6-v2`, `all-mpnet-base-v2`) |
+| Vector Stores | FAISS, Chroma, LangChain `InMemoryVectorStore` |
+| Hybrid Search | Semantic + keyword fused with RRF |
+| Reranking | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
 | RAG Evaluation | RAGAS |
 | Language | Python 3.10+ |
+
+---
+
+## Running the Checks
+
+```bash
+ruff check .          # lint
+pytest                # smoke-tests every demo that needs no API key
+```
 
 ---
 

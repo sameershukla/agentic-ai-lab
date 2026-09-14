@@ -1,8 +1,12 @@
 import os
 
-from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.output_parsers import StrOutputParser
+from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.prompts import ChatPromptTemplate
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
 
 
 def main() -> None:
@@ -10,8 +14,7 @@ def main() -> None:
         raise ValueError("Please set ANTHROPIC_API_KEY before running this script.")
 
     model = ChatAnthropic(
-        model="claude-sonnet-4-20250514",
-        temperature=0,
+        model=MODEL,
     )
 
     prompt = ChatPromptTemplate.from_messages(

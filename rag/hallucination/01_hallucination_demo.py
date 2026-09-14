@@ -1,7 +1,13 @@
 import os
-import anthropic
 
-client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
+import anthropic
+from dotenv import load_dotenv
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
+CHEAP_MODEL = os.getenv("CLAUDE_CHEAP_MODEL", "claude-haiku-4-5")
+
+client = anthropic.Anthropic()
 
 QUESTION = (
     "How do I use the PySpark method optimize_shuffle_partitions() "
@@ -12,14 +18,14 @@ QUESTION = (
 print("\n--- WITHOUT GROUNDING (hallucination risk) ---\n")
 
 response = client.messages.create(
-    model="claude-sonnet-4-20250514",
-    max_tokens=100,
+    model=MODEL,
+    max_tokens=1024,
     messages=[{"role": "user", "content": QUESTION}]
 )
 
 print("Q:", QUESTION)
-print("A:", response.content[0].text.strip())
-print("\n⚠ The model is guessing — Sameer is not in its training data.")
+print("A:", "".join(b.text for b in response.content if b.type == "text").strip())
+print("\n⚠ The model is guessing — optimize_shuffle_partitions() does not exist in PySpark.")
 
 # ── 2. WITH grounding 
 print("\n--- WITH GROUNDING (context provided) ---\n")
@@ -49,11 +55,11 @@ Context:
 Question: {QUESTION}"""
 
 response = client.messages.create(
-    model="claude-haiku-4-5-20251001",
-    max_tokens=100,
+    model=CHEAP_MODEL,
+    max_tokens=1024,
     messages=[{"role": "user", "content": grounded_prompt}]
 )
 
 print("Q:", QUESTION)
-print("A:", response.content[0].text.strip())
+print("A:", "".join(b.text for b in response.content if b.type == "text").strip())
 print("\n✔ Answer is grounded in the provided context — no fabrication.")

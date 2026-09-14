@@ -21,3 +21,6 @@ documents.json
 # OS
 .DS_Store
 Thumbs.db
+
+# long_term_memory.py demo output
+memory_*.json

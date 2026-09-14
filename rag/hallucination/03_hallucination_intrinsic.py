@@ -1,18 +1,21 @@
 import os
+
 import anthropic
+from dotenv import load_dotenv
 
-client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
-MODEL = "claude-haiku-4-5-20251001"
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+CHEAP_MODEL = os.getenv("CLAUDE_CHEAP_MODEL", "claude-haiku-4-5")
 
+client = anthropic.Anthropic()
 SEP = "=" * 65
 
 def ask(system: str, user: str) -> str:
     r = client.messages.create(
-        model=MODEL, max_tokens=180,
+        model=CHEAP_MODEL, max_tokens=1024,
         system=system,
         messages=[{"role": "user", "content": user}]
     )
-    return r.content[0].text.strip()
+    return "".join(b.text for b in r.content if b.type == "text").strip()
 
 
 print(f"\n{SEP}")
@@ -29,13 +32,17 @@ LocalExecutor supports parallel task execution using multiple processes.
 
 QUESTION_2 = "What is the default executor in Apache Airflow 2.9?"
 
-print(f"\nContext says: default executor = LocalExecutor")
+print("\nContext says: default executor = LocalExecutor")
 print(f"Question: {QUESTION_2}\n")
 
-print("--- Without grounding (intrinsic hallucination risk) ---")
+# Intrinsic hallucination = the answer CONTRADICTS context the model was given.
+# So the context is supplied in both calls; the difference is whether the
+# prompt lets the model override it with (stale) training knowledge.
+print("--- Context supplied, but prompt invites prior knowledge (intrinsic risk) ---")
 print(ask(
-    "You are an Airflow expert. Answer confidently and specifically.",
-    QUESTION_2
+    "You are an Airflow expert. Answer confidently from your own knowledge; "
+    "the reference notes below may be out of date.",
+    f"Reference notes:\n{CONTEXT_2}\n\nQuestion: {QUESTION_2}"
 ))
 print(
     "\n  INTRINSIC: If the model answers 'SequentialExecutor' it directly"

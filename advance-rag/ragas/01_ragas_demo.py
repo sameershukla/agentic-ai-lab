@@ -1,5 +1,13 @@
-from typing import List
+"""
+Hand-rolled versions of the four core RAGAS metrics.
 
+These use simple token overlap so you can see what each metric *measures*
+without an LLM judge. Real RAGAS (see 02_rag_pipeline_test.py) uses an LLM
+to extract and verify individual claims, which is far more robust.
+"""
+
+import re
+from typing import List
 
 # -----------------------------------
 # Sample Data (Simulated RAG Output)
@@ -18,10 +26,27 @@ ground_truth_answer = "The maximum DPU limit for an AWS Glue job is 100."
 
 
 # -----------------------------------
-# Helper: simple text match
+# Helper: content-word tokens
 # -----------------------------------
-def contains(text: str, phrase: str) -> bool:
-    return phrase.lower() in text.lower()
+STOPWORDS = {
+    "a", "an", "the", "is", "are", "of", "for", "to", "in", "on", "and",
+    "or", "per", "what", "has", "with", "by", "it",
+}
+
+
+def tokens(text: str) -> set[str]:
+    """Lowercase content words, with light stemming so 'dpus' matches 'dpu'."""
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    return {w.rstrip("s") if len(w) > 3 else w for w in words if w not in STOPWORDS}
+
+
+def overlap(a: str, b: str) -> float:
+    """Fraction of a's content words that also appear in b."""
+    ta = tokens(a)
+    return len(ta & tokens(b)) / len(ta) if ta else 0.0
+
+
+RELEVANT_THRESHOLD = 0.5   # a doc "supports" a statement if it covers >= 50% of its words
 
 
 # -----------------------------------
@@ -29,12 +54,10 @@ def contains(text: str, phrase: str) -> bool:
 # -----------------------------------
 def faithfulness(answer: str, context_docs: List[str]) -> float:
     """
-    Check if answer is supported by retrieved documents.
+    How much of the answer is supported by the retrieved context?
+    (Real RAGAS: split the answer into claims, verify each one.)
     """
-    for doc in context_docs:
-        if contains(doc, answer):
-            return 1.0
-    return 0.0
+    return overlap(answer, " ".join(context_docs))
 
 
 # -----------------------------------
@@ -42,12 +65,9 @@ def faithfulness(answer: str, context_docs: List[str]) -> float:
 # -----------------------------------
 def answer_relevance(query: str, answer: str) -> float:
     """
-    Check if answer addresses the query.
+    Does the answer address the query?
     """
-    key_terms = query.lower().split()
-
-    matches = sum(1 for term in key_terms if term in answer.lower())
-    return matches / len(key_terms)
+    return overlap(query, answer)
 
 
 # -----------------------------------
@@ -57,13 +77,8 @@ def context_precision(retrieved_docs: List[str], ground_truth: str) -> float:
     """
     Fraction of retrieved docs that are actually relevant.
     """
-    relevant_docs = 0
-
-    for doc in retrieved_docs:
-        if contains(doc, ground_truth):
-            relevant_docs += 1
-
-    return relevant_docs / len(retrieved_docs)
+    relevant = sum(overlap(ground_truth, doc) >= RELEVANT_THRESHOLD for doc in retrieved_docs)
+    return relevant / len(retrieved_docs)
 
 
 # -----------------------------------
@@ -71,12 +86,9 @@ def context_precision(retrieved_docs: List[str], ground_truth: str) -> float:
 # -----------------------------------
 def context_recall(retrieved_docs: List[str], ground_truth: str) -> float:
     """
-    Did we retrieve the necessary information?
+    Did we retrieve the information needed to produce the ground truth?
     """
-    for doc in retrieved_docs:
-        if contains(doc, ground_truth):
-            return 1.0
-    return 0.0
+    return overlap(ground_truth, " ".join(retrieved_docs))
 
 
 # -----------------------------------

@@ -27,13 +27,19 @@ Flow:
        END
 """
 
-from typing import Annotated, TypedDict, Literal
+import os
+from typing import Annotated, Literal, TypedDict
+
+from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
-from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
-from langgraph.graph import StateGraph, START, END
+from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from pydantic import BaseModel
+
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+CHEAP_MODEL = os.getenv("CLAUDE_CHEAP_MODEL", "claude-haiku-4-5")
 
 
 # ── 1. State ─────────────────────────────────────────────────────────────────
@@ -92,15 +98,16 @@ class SupervisorDecision(BaseModel):
 
 # ── 4. LLMs ──────────────────────────────────────────────────────────────────
 
-base_llm = ChatAnthropic(model="claude-3-5-haiku-20241022")
+base_llm = ChatAnthropic(model=CHEAP_MODEL)
 
 # Supervisor uses structured output so we can reliably extract .next
 supervisor_llm = base_llm.with_structured_output(SupervisorDecision)
 
-# Each worker binds only its own tools (principle of least privilege)
-flight_llm  = base_llm.bind_tools([search_flights, book_flight])
-hotel_llm   = base_llm.bind_tools([search_hotels,  book_hotel])
-weather_llm = base_llm.bind_tools([get_weather])
+# Each worker gets only its own tools (principle of least privilege).
+# The worker factory below binds them to the LLM.
+FLIGHT_TOOLS  = [search_flights, book_flight]
+HOTEL_TOOLS   = [search_hotels,  book_hotel]
+WEATHER_TOOLS = [get_weather]
 
 
 # ── 5. Supervisor node ───────────────────────────────────────────────────────
@@ -133,40 +140,33 @@ def supervisor_node(state: MultiAgentState) -> dict:
 
 # ── 6. Worker node factory ───────────────────────────────────────────────────
 
-def make_worker(name: str, system_prompt: str, llm) -> callable:
+def make_worker(name: str, system_prompt: str, tools: list) -> callable:
     """
     Returns a node function for a worker agent.
     Each worker: reads the conversation, acts with its tools, reports back.
     """
+    llm_with_tools = base_llm.bind_tools(tools)
+    tools_by_name  = {t.name: t for t in tools}
+
     def worker_node(state: MultiAgentState) -> dict:
         messages = [SystemMessage(content=system_prompt)] + state["messages"]
-        response = llm.invoke(messages)
+        response = llm_with_tools.invoke(messages)
 
-        # If the LLM called a tool, execute it and append the result
-        tool_messages = []
-        if isinstance(response, AIMessage) and response.tool_calls:
-            from langchain_core.messages import ToolMessage
-            from langchain_core.tools import BaseTool
+        # Tool-use loop: execute every requested tool, feed results back,
+        # and let the LLM continue until it answers in plain text.
+        while isinstance(response, AIMessage) and response.tool_calls:
+            tool_messages = [
+                ToolMessage(
+                    content=str(tools_by_name[tc["name"]].invoke(tc["args"])),
+                    tool_call_id=tc["id"],
+                )
+                for tc in response.tool_calls
+            ]
+            messages = messages + [response] + tool_messages
+            response = llm_with_tools.invoke(messages)
 
-            tools_map = {t.name: t for t in llm.kwargs["tools"]}   # bound tools
-            for tc in response.tool_calls:
-                tool_fn = tools_map.get(tc["name"])
-                if tool_fn:
-                    result  = tool_fn.invoke(tc["args"])
-                    tool_messages.append(
-                        ToolMessage(content=str(result), tool_call_id=tc["id"])
-                    )
-
+        final_content = response.text
         # Tag the final message so the supervisor knows who reported
-        final_content = response.content or ""
-        if tool_messages:
-            # Summarise tool results in a follow-up AI message
-            summary = base_llm.invoke(
-                messages + [response] + tool_messages +
-                [HumanMessage(content="Summarise what you just did in one sentence.")]
-            )
-            final_content = summary.content
-
         tagged = AIMessage(content=f"[{name}]: {final_content}")
         print(f"\n[{name}]: {final_content[:120]}{'…' if len(final_content) > 120 else ''}")
         return {"messages": [tagged]}
@@ -180,20 +180,20 @@ flight_agent = make_worker(
     "flight_agent",
     "You are a flight specialist. Search and book flights as requested. "
     "Always confirm the booking reference when done.",
-    flight_llm
+    FLIGHT_TOOLS
 )
 
 hotel_agent = make_worker(
     "hotel_agent",
     "You are a hotel specialist. Search and book hotels as requested. "
     "Always confirm the booking reference when done.",
-    hotel_llm
+    HOTEL_TOOLS
 )
 
 weather_agent = make_worker(
     "weather_agent",
     "You are a weather specialist. Retrieve and report weather forecasts clearly.",
-    weather_llm
+    WEATHER_TOOLS
 )
 
 
@@ -253,7 +253,7 @@ def run(query: str) -> str:
         (m for m in reversed(final_state["messages"]) if isinstance(m, AIMessage)),
         None
     )
-    answer = last_ai.content if last_ai else "No response."
+    answer = last_ai.text if last_ai else "No response."
     print(f"\n{'─'*60}")
     print(f"Final answer:\n{answer}")
     return answer

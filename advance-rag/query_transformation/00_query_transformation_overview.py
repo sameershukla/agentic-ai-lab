@@ -1,5 +1,4 @@
-from typing import List, Dict
-
+from typing import Dict, List
 
 # -----------------------------------
 # 1. Query Expansion

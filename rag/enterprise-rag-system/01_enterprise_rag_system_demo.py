@@ -1,108 +1,114 @@
-from langchain_text_splitters import RecursiveCharacterTextSplitter
+import os
+
+from dotenv import load_dotenv
+from langchain_anthropic import ChatAnthropic
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
 from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_anthropic import ChatAnthropic
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-"""
-These are private and recent documents that the model was never trained on.
-In a real system, these would come from CloudWatch, Snowflake, Confluence,
-internal runbooks, policy repositories, or a document database.
-"""
+load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
+MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
+
 def load_private_documents():
+    """
+    These are private and recent documents that the model was never trained on.
+    In a real system, these would come from CloudWatch, Snowflake, Confluence,
+    internal runbooks, policy repositories, or a document database.
+    """
     docs = [
         Document(
             page_content="""
-                Glue Job Failure Log
-                Timestamp: 2026-04-16 02:00:12 UTC
-                Job Name: customer_daily_etl
-                Error: AmazonS3Exception Access Denied
-                Root cause: The IAM role used by the Glue job lost permission to read
-                from s3://company-raw-zone/customer/.
-                Suggested action: Verify s3:GetObject permission and KMS decrypt access.
-                """,
+Glue Job Failure Log
+Timestamp: 2026-04-16 02:00:12 UTC
+Job Name: customer_daily_etl
+Error: AmazonS3Exception Access Denied
+Root cause: The IAM role used by the Glue job lost permission to read
+from s3://company-raw-zone/customer/.
+Suggested action: Verify s3:GetObject permission and KMS decrypt access.
+""",
             metadata={"source": "cloudwatch_log", "topic": "glue_failure"}
         ),
         Document(
             page_content="""
-                Team Runbook for Glue Failures
+Team Runbook for Glue Failures
 
-                If a Glue job fails with AmazonS3Exception Access Denied, first verify:
-                1. The IAM role has s3:GetObject on the target bucket
-                2. The IAM role has kms:Decrypt if the files are encrypted
-                3. The bucket policy allows the Glue execution role
-                4. The data path is correct and has not changed
+If a Glue job fails with AmazonS3Exception Access Denied, first verify:
+1. The IAM role has s3:GetObject on the target bucket
+2. The IAM role has kms:Decrypt if the files are encrypted
+3. The bucket policy allows the Glue execution role
+4. The data path is correct and has not changed
 
-                Common symptom:
-                AccessDenied errors after deployment usually indicate either a missing
-                IAM permission or a changed KMS key policy.
-                """,
+Common symptom:
+AccessDenied errors after deployment usually indicate either a missing
+IAM permission or a changed KMS key policy.
+""",
             metadata={"source": "runbook", "topic": "glue_failure"}
         ),
         Document(
             page_content="""
-                Snowflake Data Catalog
-                Table Name: customer_master
+Snowflake Data Catalog
+Table Name: customer_master
 
-                Columns:
-                customer_id
-                first_name
-                last_name
-                date_of_birth
-                email
-                phone_number
-                customer_status
-                created_at
-                updated_at
-                """,
+Columns:
+customer_id
+first_name
+last_name
+date_of_birth
+email
+phone_number
+customer_status
+created_at
+updated_at
+""",
             metadata={"source": "snowflake_catalog", "topic": "schema"}
         ),
         Document(
             page_content="""
-                Approved IAM Policy for Glue Service Role
+Approved IAM Policy for Glue Service Role
 
-                Allowed actions:
-                s3:GetObject
-                s3:ListBucket
-                logs:CreateLogGroup
-                logs:CreateLogStream
-                logs:PutLogEvents
-                kms:Decrypt
+Allowed actions:
+s3:GetObject
+s3:ListBucket
+logs:CreateLogGroup
+logs:CreateLogStream
+logs:PutLogEvents
+kms:Decrypt
 
-                Restricted actions:
-                s3:DeleteObject
-                iam:PassRole except approved execution roles
+Restricted actions:
+s3:DeleteObject
+iam:PassRole except approved execution roles
 
-                This policy is approved for the Glue service role used in ETL jobs.
-                """,
+This policy is approved for the Glue service role used in ETL jobs.
+""",
             metadata={"source": "iam_policy", "topic": "policy"}
         ),
         Document(
             page_content="""
-                Large Operations Runbook
+Large Operations Runbook
 
-                Section A: Network troubleshooting steps...
-                Section B: Spark executor memory tuning...
-                Section C: IAM and S3 access troubleshooting...
-                Section D: Glue bookmark issues...
-                Section E: Snowflake load troubleshooting...
-                Section F: Partition repair process...
-                Section G: KMS key validation process...
+Section A: Network troubleshooting steps...
+Section B: Spark executor memory tuning...
+Section C: IAM and S3 access troubleshooting...
+Section D: Glue bookmark issues...
+Section E: Snowflake load troubleshooting...
+Section F: Partition repair process...
+Section G: KMS key validation process...
 
-                For Access Denied issues in Glue, focus on IAM permissions, KMS decrypt
-                access, bucket policy validation, and bucket path correctness.
-                """,
+For Access Denied issues in Glue, focus on IAM permissions, KMS decrypt
+access, bucket policy validation, and bucket path correctness.
+""",
             metadata={"source": "large_runbook", "topic": "operations"}
         ),
     ]
     return docs
 
 
-"""
-RecursiveCharacterTextSplitter helps preserve meaning while chunking large text.
-This solves the context window problem by sending only relevant chunks later.
-"""
 def split_documents(documents):
+    """
+    RecursiveCharacterTextSplitter helps preserve meaning while chunking large text.
+    This solves the context window problem by sending only relevant chunks later.
+    """
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=300,
         chunk_overlap=50
@@ -110,21 +116,19 @@ def split_documents(documents):
     return splitter.split_documents(documents)
 
 
-"""
-Searchable Vector index over private documents
-"""
 def build_vector_store(chunks):
+    """Searchable vector index over private documents."""
     embeddings = HuggingFaceEmbeddings(
         model_name="sentence-transformers/all-MiniLM-L6-v2"
     )
     vector_store = FAISS.from_documents(chunks, embeddings)
     return vector_store
 
-"""
+def retrieve_context(vector_store, question, k=3):
+    """
     Retrieve only the top relevant chunks.
     This is the key RAG step that fixes context window issues.
     """
-def retrieve_context(vector_store, question, k=3):
     results = vector_store.similarity_search(question, k=k)
     return results
 
@@ -179,7 +183,7 @@ def ask_question(vector_store, llm, question):
         print("-" * 100)
 
     print("\nFINAL ANSWER:\n")
-    print(response.content)
+    print(response.text)
     print("=" * 100)
 
 if __name__ == "__main__":
@@ -193,7 +197,7 @@ if __name__ == "__main__":
     vector_store = build_vector_store(chunks)
 
     #Step 4: Create LLM
-    llm = ChatAnthropic(model="claude-sonnet-4-20250514")
+    llm = ChatAnthropic(model=MODEL)
 
     questions = [
         "Why did the Glue job fail at 2 AM today?",
