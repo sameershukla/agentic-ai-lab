@@ -4,7 +4,7 @@ import anthropic
 from dotenv import load_dotenv
 
 load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
-CHEAP_MODEL = os.getenv("CLAUDE_CHEAP_MODEL", "claude-haiku-4-5")
+CHEAP_MODEL = os.getenv("CLAUDE_CHEAP_MODEL", "claude-haiku-5-5")
 
 client = anthropic.Anthropic()
 SEP = "=" * 65
@@ -22,15 +22,19 @@ print(f"\n{SEP}")
 print("EXAMPLE 2 — INTRINSIC  (contradicts the provided context)")
 print(SEP)
 
+# The context is an internal platform note, so it is true by definition for this
+# company even though stock Airflow 2.x defaults to SequentialExecutor. That gap
+# is the point: a model that trusts its training data over the context will
+# contradict the document it was given.
 CONTEXT_2 = """
-[Release Notes — Apache Airflow 2.9]
-The default executor in Apache Airflow 2.9 was changed from
+[Data Platform Team — Airflow 2.9 rollout notes]
+On our platform, the default executor for Airflow 2.9 has been changed from
 SequentialExecutor to LocalExecutor.
-SequentialExecutor is now only recommended for development and testing.
+SequentialExecutor is now only allowed for local development and testing.
 LocalExecutor supports parallel task execution using multiple processes.
 """
 
-QUESTION_2 = "What is the default executor in Apache Airflow 2.9?"
+QUESTION_2 = "What is the default executor on our Airflow 2.9 platform?"
 
 print("\nContext says: default executor = LocalExecutor")
 print(f"Question: {QUESTION_2}\n")

@@ -15,10 +15,11 @@ def classifier_node(state: ConditionalChatState) -> dict:
     """
     Classify the user input as either a greeting or a question.
     """
-    text = state["user_input"].lower().strip()
+    # Compare whole words: a substring test would see "hi" inside "this".
+    words = state["user_input"].lower().replace("!", " ").replace("?", " ").split()
     greeting_words = ["hi", "hello", "hey"]
 
-    if any(word in text for word in greeting_words):
+    if any(word in greeting_words for word in words):
         message_type = "greeting"
     else:
         message_type = "question"

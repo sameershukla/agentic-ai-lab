@@ -12,7 +12,7 @@ from langgraph.prebuilt import ToolNode
 from typing_extensions import TypedDict
 
 load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
-MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
+MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5")
 
 memory = MemorySaver()
 class AgentState(TypedDict):
@@ -69,7 +69,8 @@ if __name__ == "__main__":
     config = {
         "configurable": {
             "thread_id": "multi-tool-demo"
-        }
+        },
+        "recursion_limit": 20,  # cap graph steps; LangGraph's default is 10,007
     }
 
     queries = [

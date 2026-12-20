@@ -1,4 +1,4 @@
-# 01_query_expansion.py
+# 01_query_expansion_demo.py
 
 def expand_query(query: str) -> str:
     """

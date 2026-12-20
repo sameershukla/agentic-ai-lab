@@ -10,7 +10,7 @@ from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
-MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
+MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5")
 
 
 def format_docs(docs: list[Document]) -> str:

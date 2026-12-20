@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
 load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
-MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
+MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5")
 
 client = anthropic.Anthropic()
 
@@ -44,6 +44,8 @@ def extract_facts(conversation: list) -> dict:
 
 def save_user_memory(user_id: str, facts: dict):
     # In production: write to DynamoDB, Postgres, Redis, etc.
+    # user_id goes into a file name here, so it must come from your auth system,
+    # never from user or model text (Chapter 39 explains why).
     with open(f"memory_{user_id}.json", "w") as f:
         json.dump(facts, f)
 

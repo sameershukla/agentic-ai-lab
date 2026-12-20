@@ -7,7 +7,7 @@ from langchain_core.documents import Document
 from langchain_huggingface import HuggingFaceEmbeddings
 
 load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
-MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
+MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5")
 
 
 def load_documents():
@@ -137,6 +137,22 @@ def deduplicate_documents(query_doc_pairs):
     return unique_docs
 
 
+def rrf_fuse(query_doc_pairs, k: int = 60):
+    """Reciprocal Rank Fusion (Chapter 14) over the per-query result lists.
+
+    Documents found by several variants, or ranked high by one, come first.
+    Raw similarity scores from different queries are not compared directly.
+    """
+    scores, first_seen, rank_in_query = {}, {}, {}
+    for query, doc in query_doc_pairs:
+        rank_in_query[query] = rank_in_query.get(query, 0) + 1
+        doc_id = doc.metadata.get("source", "") + "||" + doc.page_content.strip()
+        scores[doc_id] = scores.get(doc_id, 0.0) + 1.0 / (k + rank_in_query[query])
+        first_seen.setdefault(doc_id, (query, doc))
+    ranked = sorted(scores, key=lambda d: scores[d], reverse=True)
+    return [(scores[d],) + first_seen[d] for d in ranked]
+
+
 def print_query_variants(queries):
     print("\n" + "=" * 100)
     print("QUERY VARIANTS")
@@ -158,10 +174,10 @@ def print_raw_results(results):
 
 def print_final_results(results):
     print("\n" + "=" * 100)
-    print("FINAL DEDUPLICATED RESULTS")
+    print("FINAL RESULTS (deduplicated and fused with RRF, k=60)")
     print("=" * 100)
-    for i, (query, doc) in enumerate(results, start=1):
-        print(f"\nDocument {i}")
+    for i, (score, query, doc) in enumerate(results, start=1):
+        print(f"\nDocument {i}  (RRF score {score:.4f})")
         print(f"Matched From Query: {query}")
         print(f"Source: {doc.metadata.get('source', 'unknown')}")
         print(doc.page_content)
@@ -182,5 +198,5 @@ if __name__ == "__main__":
     raw_results = retrieve_for_each_query(vector_store, queries, k=2)
     print_raw_results(raw_results)
 
-    final_results = deduplicate_documents(raw_results)
+    final_results = rrf_fuse(raw_results)
     print_final_results(final_results)

@@ -6,7 +6,7 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 
 load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
-MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
+MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5")
 
 def build_chain():
     llm = ChatAnthropic(
@@ -15,7 +15,7 @@ def build_chain():
     )
 
     prompt = ChatPromptTemplate.from_messages([
-        ("system", "You are an helpful assistant that explains concepts simply"),
+        ("system", "You are a helpful assistant that explains concepts simply"),
         ("user", "Explain {topic} in {style}")
     ])
 

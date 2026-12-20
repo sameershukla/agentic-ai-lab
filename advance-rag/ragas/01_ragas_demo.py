@@ -2,7 +2,7 @@
 Hand-rolled versions of the four core RAGAS metrics.
 
 These use simple token overlap so you can see what each metric *measures*
-without an LLM judge. Real RAGAS (see 02_rag_pipeline_test.py) uses an LLM
+without an LLM judge. Real RAGAS (see 02_ragas_evaluation.py) uses an LLM
 to extract and verify individual claims, which is far more robust.
 """
 

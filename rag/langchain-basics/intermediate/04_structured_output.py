@@ -7,7 +7,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
 load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
-MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
+MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5")
 
 class ConcreteExample(BaseModel):
     topic: str = Field(description="The topic was explained")
@@ -24,7 +24,10 @@ def main():
         max_tokens=1024
     )
 
-    structured_model = llm.with_structured_output(ConcreteExample)
+    # method="json_schema" uses Claude's native structured outputs, so the reply
+    # is guaranteed to match ConcreteExample. The default ("function_calling")
+    # can't force the tool call on some current models and may fail to parse.
+    structured_model = llm.with_structured_output(ConcreteExample, method="json_schema")
     prompt = ChatPromptTemplate.from_messages(
         [
             (

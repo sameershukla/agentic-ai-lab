@@ -19,10 +19,14 @@ OFFLINE_SCRIPTS = [
     "agentic_ai/03_conditional_routing.py",
     "rag/chunking/01_chunking_demo.py",
     "rag/chunking/02_recursive_char_text_splitter_demo.py",
+    "rag/chunking/03_chunk_with_metadata.py",
     "advance-rag/hybrid_search/02_rrf_demo.py",
     "advance-rag/query_transformation/00_query_transformation_overview.py",
     "advance-rag/query_transformation/01_query_expansion_demo.py",
     "advance-rag/ragas/01_ragas_demo.py",
+    "foundations/03_attention_numpy.py",
+    "production/cost.py",
+    "production/trajectory.py",
 ]
 
 

@@ -25,6 +25,12 @@ DOCS_PATH  = HERE / "documents.json"
 class Retriever:
 
     def __init__(self):
+        if not INDEX_PATH.exists() or not DOCS_PATH.exists():
+            raise SystemExit(
+                f"Index not found in {HERE}.\n"
+                "Run Phase A first:  python rag/rag-pipeline/indexer.py"
+            )
+
         print("Loading embedding model...")
         self.model = SentenceTransformer(MODEL_NAME)
 

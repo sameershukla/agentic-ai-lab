@@ -34,12 +34,13 @@ from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
+from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from pydantic import BaseModel
 
 load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
-CHEAP_MODEL = os.getenv("CLAUDE_CHEAP_MODEL", "claude-haiku-4-5")
+CHEAP_MODEL = os.getenv("CLAUDE_CHEAP_MODEL", "claude-haiku-5-5")
 
 
 # ── 1. State ─────────────────────────────────────────────────────────────────
@@ -100,8 +101,10 @@ class SupervisorDecision(BaseModel):
 
 base_llm = ChatAnthropic(model=CHEAP_MODEL)
 
-# Supervisor uses structured output so we can reliably extract .next
-supervisor_llm = base_llm.with_structured_output(SupervisorDecision)
+# Supervisor uses structured output so we can reliably extract .next.
+# method="json_schema" uses Claude's native structured outputs: the reply is
+# guaranteed to match the schema, even on models that can't force a tool call.
+supervisor_llm = base_llm.with_structured_output(SupervisorDecision, method="json_schema")
 
 # Each worker gets only its own tools (principle of least privilege).
 # The worker factory below binds them to the LLM.
@@ -118,6 +121,9 @@ Your team:
   - flight_agent  : searches and books flights
   - hotel_agent   : searches and books hotels
   - weather_agent : retrieves weather forecasts
+
+Worker results appear in the conversation as messages that start with
+"[<agent_name> report]".
 
 Given the conversation so far, decide:
   1. Which agent should act next (if any work remains), OR
@@ -166,8 +172,11 @@ def make_worker(name: str, system_prompt: str, tools: list) -> callable:
             response = llm_with_tools.invoke(messages)
 
         final_content = response.text
-        # Tag the final message so the supervisor knows who reported
-        tagged = AIMessage(content=f"[{name}]: {final_content}")
+        # Hand the report back as a *user* turn, tagged with the worker's name.
+        # If it were an AIMessage, the next supervisor or worker call would end
+        # on an assistant turn (a "prefill"), which current Claude models reject
+        # with HTTP 400. Ending every request on a user turn keeps the graph valid.
+        tagged = HumanMessage(content=f"[{name} report]: {final_content}")
         print(f"\n[{name}]: {final_content[:120]}{'…' if len(final_content) > 120 else ''}")
         return {"messages": [tagged]}
 
@@ -234,6 +243,11 @@ builder.add_edge("weather_agent", "supervisor")
 
 graph = builder.compile()
 
+# Hard cap on graph steps (each supervisor or worker turn is one step). LangGraph 1.x
+# defaults to 10,007 steps, so a supervisor that never answers FINISH could make
+# thousands of paid calls. 25 steps is plenty for three workers.
+MAX_STEPS = 25
+
 
 # ── 8. Runner ─────────────────────────────────────────────────────────────────
 
@@ -243,19 +257,21 @@ def run(query: str) -> str:
     print(f"User: {query}")
     print(f"{'═'*60}")
 
-    final_state = graph.invoke({
-        "messages":   [HumanMessage(content=query)],
-        "next_agent": ""
-    })
+    try:
+        final_state = graph.invoke(
+            {"messages": [HumanMessage(content=query)], "next_agent": ""},
+            config={"recursion_limit": MAX_STEPS},
+        )
+    except GraphRecursionError:
+        print(f"\nStopped: the supervisor did not FINISH within {MAX_STEPS} steps.")
+        return "Stopped: step limit reached."
 
-    # The last AI message in state is the supervisor's final summary
-    last_ai = next(
-        (m for m in reversed(final_state["messages"]) if isinstance(m, AIMessage)),
-        None
-    )
-    answer = last_ai.text if last_ai else "No response."
+    # The supervisor only routes; it never writes a summary. When it says FINISH,
+    # the last message in state is the most recent worker's report.
+    last_report = final_state["messages"][-1]
+    answer = last_report.text if len(final_state["messages"]) > 1 else "No response."
     print(f"\n{'─'*60}")
-    print(f"Final answer:\n{answer}")
+    print(f"Last worker report:\n{answer}")
     return answer
 
 

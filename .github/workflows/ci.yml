@@ -18,7 +18,7 @@ jobs:
 
       - name: Install lightweight deps
         # Full requirements pull in torch (~2 GB); the smoke tests only need these.
-        run: pip install ruff pytest python-dotenv langgraph langchain-core langchain-text-splitters
+        run: pip install ruff pytest numpy python-dotenv pydantic anthropic langgraph langchain-core langchain-anthropic langchain-text-splitters
 
       - name: Lint
         run: ruff check .

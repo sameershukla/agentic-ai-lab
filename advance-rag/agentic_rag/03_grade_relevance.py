@@ -7,13 +7,15 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel
 
 load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
-MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
+MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5")
 
 class RelevanceGrade(BaseModel):
     grade: Literal["relevant", "not_relevant"]
     reasoning: str
 
-grader_llm = ChatAnthropic(model=MODEL).with_structured_output(RelevanceGrade)
+# method="json_schema" = Claude's native structured outputs: the reply always
+# matches RelevanceGrade, even on models that can't be forced to call a tool.
+grader_llm = ChatAnthropic(model=MODEL).with_structured_output(RelevanceGrade, method="json_schema")
 
 def grade_relevance(question: str, retrieved_doc: str) -> RelevanceGrade:
     return grader_llm.invoke([

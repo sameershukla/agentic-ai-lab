@@ -6,7 +6,7 @@ from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
 
 load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
-MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
+MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5")
 
 
 # Step 1: define a tool. Type hints become the JSON schema Claude sees.
@@ -35,6 +35,13 @@ def main():
     # Step 3: first call — the model responds with a tool call, not an answer
     ai_msg = llm.invoke(messages)
     print("Tool calls requested:", ai_msg.tool_calls)
+
+    # If the model answered directly, stop here: sending its reply back as the
+    # last message would be a "prefill", which current Claude models reject.
+    if not ai_msg.tool_calls:
+        print("\nAnswer (no tool used):\n")
+        print(ai_msg.text)
+        return
 
     # Step 4: run each requested tool and hand the results back
     messages.append(ai_msg)

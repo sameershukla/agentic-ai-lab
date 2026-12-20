@@ -1,7 +1,7 @@
 """
 Human-in-the-Loop Agent — LangGraph
 =====================================
-Book companion: "From Tokens to Agents" — Part 4 (Agentic AI)
+Book companion: "From Tokens to Agents" — Part 5, Chapter 30 (Human-in-the-Loop)
 
 Pattern: The agent plans a tool call (e.g. book a flight), then PAUSES
 and asks the human to approve or reject it before executing.
@@ -10,7 +10,8 @@ Key LangGraph concepts used:
   - StateGraph + TypedDict state
   - MemorySaver  → persists state across interrupt/resume
   - interrupt()  → suspends the graph mid-node for human input
-  - graph.invoke(None, config) → resumes from the saved checkpoint
+  - Command(resume=answer) → resumes from the saved checkpoint, and interrupt()
+                             returns `answer` inside the paused node
 
 Flow:
     User Query
@@ -39,7 +40,7 @@ from langgraph.graph.message import add_messages
 from langgraph.types import Command, interrupt
 
 load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
-MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
+MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5")
 
 
 # ── 1. State ─────────────────────────────────────────────────────────────────
@@ -117,8 +118,12 @@ def human_review_node(state: AgentState) -> dict:
 
 def run_tool_node(state: AgentState) -> dict:
     """Execute every approved / un-gated tool call and return the results."""
+    # After review, the approved calls are in pending_tool_calls. A read-only call
+    # comes straight from the agent, so take it from the agent's last message;
+    # otherwise its tool_use would get no tool_result and the next call would fail.
+    calls = state.get("pending_tool_calls") or state["messages"][-1].tool_calls
     tool_msgs = []
-    for tool_call in state["pending_tool_calls"]:
+    for tool_call in calls:
         result = tools_by_name[tool_call["name"]].invoke(tool_call["args"])
         tool_msgs.append(ToolMessage(content=str(result), tool_call_id=tool_call["id"]))
     return {"messages": tool_msgs, "pending_tool_calls": []}

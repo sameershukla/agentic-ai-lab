@@ -3,10 +3,10 @@
 # -----------------------------------------
 
 text = (
-    "Adult patients should take paracetamol at a dose of 500mg to 1000mg every four to six hours. "
-    "Maximum daily dose is 4000mg. "
-    "For wounds, clean with saline and apply a sterile dressing. "
-    "Controlled drugs require prescription authorization."
+    "A Glue job fails when one of its Spark executors runs out of memory. "
+    "If the job keeps failing, switch to G.2X workers, which provide 32 GB. "
+    "AccessDenied errors on S3 mean the job role lacks a permission. "
+    "Snowflake warehouses are sized from X-Small upwards."
 )
 
 print("\nORIGINAL TEXT:\n")
@@ -19,8 +19,8 @@ print("\n" + "=" * 70)
 print("FAILURE MODE 1: BROKEN CHUNKS")
 print("=" * 70)
 
-broken_chunk_1 = "Adult patients should take paracetamol at a dose of 500mg to 1000mg every four to six"
-broken_chunk_2 = "hours. Maximum daily dose is 4000mg."
+broken_chunk_1 = "A Glue job fails when one of its Spark executors runs out of memory. If the job keeps failing, switch to"
+broken_chunk_2 = "G.2X workers, which provide 32 GB."
 
 print("\nChunk 1:")
 print(broken_chunk_1)
@@ -41,9 +41,9 @@ print("FAILURE MODE 2: CHUNK TOO LARGE")
 print("=" * 70)
 
 large_chunk = (
-    "Paracetamol dosage: 500mg to 1000mg every 4 to 6 hours. Max 4000mg/day. "
-    "For wounds, clean with saline and apply dressing. "
-    "Controlled drugs require authorization."
+    "Glue memory: switch to G.2X workers (32 GB) if executors run out of memory. "
+    "S3 AccessDenied: check the job role, bucket policy and KMS key policy. "
+    "Snowflake: size warehouses from X-Small upwards."
 )
 
 print("\nLarge Chunk:")
@@ -51,7 +51,7 @@ print(large_chunk)
 
 print("\nProblem:")
 print("- Multiple unrelated topics are mixed together")
-print("- Retrieval for a dosage question may become weak")
+print("- Retrieval for a Glue memory question may become weak")
 
 
 # ---------------------------------------------------
@@ -61,16 +61,16 @@ print("\n" + "=" * 70)
 print("FAILURE MODE 3: CHUNK TOO SMALL")
 print("=" * 70)
 
-small_chunk = "Max 4000mg/day."
+small_chunk = "Use 32 GB."
 
 print("\nSmall Chunk:")
 print(small_chunk)
 
 print("\nProblem:")
 print("- Looks precise, but context is missing")
-print("- Which drug?")
-print("- For adults or children?")
-print("- Any exceptions?")
+print("- Which job?")
+print("- Which worker type?")
+print("- Under what conditions?")
 
 
 # ---------------------------------------------------
@@ -81,8 +81,8 @@ print("GOOD CHUNK EXAMPLE")
 print("=" * 70)
 
 good_chunk = (
-    "Adult patients should take paracetamol at a dose of 500mg to 1000mg every four to six hours. "
-    "Maximum daily dose is 4000mg."
+    "A Glue job fails when one of its Spark executors runs out of memory. "
+    "If the job keeps failing, switch to G.2X workers, which provide 32 GB."
 )
 
 print("\nGood Chunk:")

@@ -4,8 +4,7 @@ import anthropic
 from dotenv import load_dotenv
 
 load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
-MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
-CHEAP_MODEL = os.getenv("CLAUDE_CHEAP_MODEL", "claude-haiku-4-5")
+MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5")
 
 client = anthropic.Anthropic()
 
@@ -44,8 +43,6 @@ AQE will automatically coalesce small shuffle partitions after each stage.
 There is NO method called optimize_shuffle_partitions() in PySpark.
 """
 
-SEP = "-" * 60
-
 grounded_prompt = f"""Answer ONLY using the context below.
 If the answer is not there, say "This is not covered in the documentation."
 
@@ -54,8 +51,9 @@ Context:
 
 Question: {QUESTION}"""
 
+# Same model as the ungrounded call, so the only thing that changes is the context.
 response = client.messages.create(
-    model=CHEAP_MODEL,
+    model=MODEL,
     max_tokens=1024,
     messages=[{"role": "user", "content": grounded_prompt}]
 )

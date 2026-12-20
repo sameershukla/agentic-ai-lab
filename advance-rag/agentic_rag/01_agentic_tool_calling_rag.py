@@ -1,8 +1,11 @@
 """
-The description inside the function is important, if the description says only 
-'Search the internal knowledge base for answers to technical questions' 
-Technical questions" includes Python. The agent has no reason not to search and call 
-the knowledge-base as the description is too broad.
+Agentic RAG, step 1: retrieval as a tool the LLM decides whether to call.
+
+The tool's docstring is what the model reads to make that decision. If it only
+said "Search the internal knowledge base for answers to technical questions",
+the model would search for "What is Python?" too, because Python is a technical
+question. Scoping the description to internal systems (and saying what NOT to
+use it for) is what lets the model answer general questions directly.
 """
 import os
 
@@ -12,7 +15,7 @@ from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
 
 load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
-MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
+MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5")
 
 # Simulate a knowledge base
 KB = {

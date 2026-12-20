@@ -1,3 +1,10 @@
+"""
+04_tool_calling_react_agent.py: the ReAct loop as a LangGraph graph (Chapters 27-28).
+
+The llm node "thinks" and requests tools, the ToolNode "acts", and the edge back
+to llm feeds the "observation" in. react_agent.py is the raw-SDK version printed
+in Chapter 27.
+"""
 import os
 from typing import Annotated
 
@@ -11,7 +18,7 @@ from langgraph.prebuilt import ToolNode
 from typing_extensions import TypedDict
 
 load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
-MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
+MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5")
 
 # State: Memory of the Agent
 class AgentState(TypedDict):
@@ -94,20 +101,17 @@ def run_agent(query: str):
     print(f"{'=' * 50}")
     state = {"messages": [HumanMessage(content = query)]}
 
-    # We are streaming here, instead of running the agent once (agent.invoke)
-    for step, s in enumerate(agent.stream(state, stream_mode="values"), start=1):
+    # We are streaming here, instead of running the agent once (agent.invoke).
+    # recursion_limit caps graph steps (LangGraph's default is 10,007).
+    for step, s in enumerate(agent.stream(state, {"recursion_limit": 20}, stream_mode="values"), start=1):
         msg = s["messages"][-1]
 
         print(f"\n[Step {step}] {type(msg).__name__}")
         print(msg.text or "(tool call...)")
 
-        """
-        This block of code checks whether the latest message returned by the LLM contains a request to use any tools and, 
-        if so, prints out the details of those tool calls. Since not every message has a tool_calls attribute, 
-        hasattr ensures the code only accesses it when present, and msg.tool_calls confirms that the LLM actually requested one 
-        or more tools. If both conditions are true, the loop iterates through each requested tool call and prints its name 
-        along with the arguments the LLM wants to pass. In short, this block is used to detect and display 
-        when the LLM decides to take an action (call a tool) as part of the ReAct reasoning process."""
+        # Show the "Action" part of ReAct: if this message asks for tools, print
+        # each requested call. Not every message type has tool_calls, so check
+        # with hasattr() before reading it.
         if hasattr(msg, "tool_calls") and msg.tool_calls:
             for tc in msg.tool_calls:
                 print(f"→ Tool Call: {tc['name']}({tc['args']})")

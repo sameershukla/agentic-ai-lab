@@ -8,7 +8,7 @@ from langchain_core.tools import tool
 from pydantic import BaseModel
 
 load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
-MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5")
+MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5")
 
 KB = {
     "glue oom outofmemory memory":
@@ -91,8 +91,9 @@ class RelevanceGrade(BaseModel):
     reasoning: str
 
 
+# method="json_schema" = native structured outputs, so the grade always parses.
 grader_llm = ChatAnthropic(
-    model=MODEL).with_structured_output(RelevanceGrade)
+    model=MODEL).with_structured_output(RelevanceGrade, method="json_schema")
 
 # Bind tool to agent LLM
 agent_llm_with_tools = agent_llm.bind_tools([search_knowledge_base])
@@ -129,7 +130,7 @@ def route(question: str) -> dict:
     else:
         return {"needs_retrieval": False, "direct_answer": response.text}
 
-# Rewries
+# Rewrite
 def rewrite_query(question: str, attempt: int = 0) -> str:
     """
     Rewrite the user's question into the best possible search query.
@@ -157,7 +158,7 @@ Rules:
     ])
     return response.text.strip()
 
-#Retries
+# Retrieve
 def retrieve(query: str) -> str:
     """Run the search against the knowledge base."""
     return search_knowledge_base_impl(query)
@@ -185,7 +186,7 @@ Be strict. A tangentially related document is not_relevant."""),
         HumanMessage(content=f"Question: {question}\n\nDocument: {document}")
     ])
 
-# final answer
+# Final answer
 def generate_answer(question: str, context: str) -> str:
     """Generate a grounded answer using only the retrieved context."""
     response = agent_llm.invoke([
@@ -199,7 +200,7 @@ Do not use outside knowledge."""),
     return response.text
 
 # Agentic RAG loop
-MAX_RETRIES = 2
+MAX_RETRIES = 2   # hard cap on rewrite/retrieve attempts: the loop can never run forever
 
 
 def agentic_rag(question: str) -> str:
@@ -217,7 +218,7 @@ def agentic_rag(question: str) -> str:
 
     print("ROUTE   : retrieval needed → searching knowledge base")
 
-    # Decision 2 + 3 + 4: Rewrite → Retrieve → Grade loop ──
+    # Decisions 2-4: Rewrite → Retrieve → Grade, at most MAX_RETRIES times
     context = None
 
     for attempt in range(MAX_RETRIES):
@@ -241,7 +242,7 @@ def agentic_rag(question: str) -> str:
         if attempt < MAX_RETRIES - 1:
             print("         → retrying with different query...")
 
-    #  Generate or admit failure 
+    # Generate or admit failure
     if context is None:
         answer = (
             "I searched the knowledge base but could not find relevant information. "

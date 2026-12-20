@@ -117,7 +117,11 @@ def keyword_search(query, items, top_k=5):
         # simple overlap score
         score = len(query_terms.intersection(doc_terms))
 
-        scored.append((item["id"], item["text"], score))
+        # A keyword search only returns documents that share at least one word
+        # with the query. Keeping zero-score documents would hand them free
+        # RRF credit for a "match" that never happened.
+        if score > 0:
+            scored.append((item["id"], item["text"], score))
 
     scored.sort(key=lambda x: x[2], reverse=True)
     return scored[:top_k]

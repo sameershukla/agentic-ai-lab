@@ -11,9 +11,10 @@ class MultiNodeChatState(TypedDict):
 
 # 2. Node 1: Classify the Input
 def classifier_node(state: MultiNodeChatState) -> dict:
-    text = state['user_input'].lower().strip()
+    # Compare whole words: a substring test would see "hi" inside "this".
+    words = state['user_input'].lower().replace("!", " ").replace("?", " ").split()
     greeting_words = ["hi", "hello", "hey"]
-    if any(word in text for word in greeting_words):
+    if any(word in greeting_words for word in words):
         message_type = "greeting"
     else:
         message_type = "question"

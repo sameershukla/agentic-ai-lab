@@ -4,7 +4,8 @@ Hallucination Detection — Level 3: LLM-as-Judge
 After generating an answer, a second LLM call asks:
   "Given only this context, is this answer fully supported?"
 
-This is the most reliable automated detection technique available.
+It is the most thorough of the three automated levels in this folder, but
+the judge is itself an LLM and can be wrong, so spot-check its verdicts.
 The tradeoff is cost — it roughly doubles your API spend per query.
 Use it during evaluation and testing, not on every production request.
 
@@ -24,7 +25,7 @@ from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
 load_dotenv()  # reads ANTHROPIC_API_KEY (and optional CLAUDE_MODEL) from .env
-CHEAP_MODEL = os.getenv("CLAUDE_CHEAP_MODEL", "claude-haiku-4-5")
+CHEAP_MODEL = os.getenv("CLAUDE_CHEAP_MODEL", "claude-haiku-5-5")
 
 client = anthropic.Anthropic()
 SEP   = "=" * 65
@@ -80,10 +81,11 @@ def llm_as_judge(context: str, answer: str) -> dict:
 Given a CONTEXT and an ANSWER, evaluate whether every factual claim in the
 answer is directly supported by the context.
 
-Rules:
+Rules (apply them in this order):
+- FAIL    : any claim CONTRADICTS the context, or no claim is supported at all
+- PARTIAL : some claims are supported, and the others are simply ABSENT from
+            the context (nothing contradicts it)
 - PASS    : every claim in the answer is supported by the context
-- FAIL    : one or more claims directly contradict or are absent from context
-- PARTIAL : some claims are supported, others are not
 - Be specific: quote the exact phrase from the answer that is unsupported."""
 
     judge_prompt = f"CONTEXT:\n{context}\n\nANSWER:\n{answer}"
@@ -158,12 +160,14 @@ print(f"\n{SEP}")
 print("CASE 3 — Partial answer  (expect: judge returns PARTIAL)")
 print(SEP)
 
-# This answer mixes a correct claim (shared micro-partitions) with
-# an invented claim (available only on Enterprise edition).
+# This answer mixes correct claims with one invented claim that the context
+# neither confirms nor contradicts ("limited to 10 clones"), so the rubric says
+# PARTIAL. An invented claim that CONTRADICTED the context (for example,
+# "Enterprise edition only", when the context says all editions) would be FAIL.
 answer_partial = (
     "Zero-copy cloning in Snowflake creates an instant snapshot without "
     "duplicating storage — clones share micro-partitions until data diverges. "
-    "This feature is available only on Enterprise edition and above. "
+    "Each source table is limited to 10 clones. "
     "Cloning does not copy data streams or tasks."
 )
 
